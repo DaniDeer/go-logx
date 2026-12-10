@@ -21,13 +21,7 @@ func (e *Error) LogValue() slog.Value {
 		)
 	}
 
-	if cause := errors.Unwrap(e.err); cause != nil {
-		if ce, ok := cause.(*Error); ok {
-			attrs = append(attrs, slog.Attr{Key: "cause", Value: ce.compact()})
-		} else {
-			attrs = append(attrs, slog.String("cause", cause.Error()))
-		}
-	}
+	attrs = appendCause(attrs, e.err)
 
 	return slog.GroupValue(attrs...)
 }
@@ -58,13 +52,23 @@ func (e *Error) compact() slog.Value {
 
 	attrs = append(attrs, Attrs(e)...)
 
-	if cause := errors.Unwrap(e.err); cause != nil {
-		if ce, ok := cause.(*Error); ok {
-			attrs = append(attrs, slog.Attr{Key: "cause", Value: ce.compact()})
-		} else {
-			attrs = append(attrs, slog.String("cause", cause.Error()))
-		}
-	}
+	attrs = appendCause(attrs, e.err)
 
 	return slog.GroupValue(attrs...)
+}
+
+// appendCause serializes the immediate wrapped cause without skipping error
+// chain entries or adding nested stack traces.
+func appendCause(attrs []slog.Attr, err error) []slog.Attr {
+	cause := errors.Unwrap(err)
+	if cause == nil {
+		return attrs
+	}
+
+	//nolint:errorlint // Inspect only the immediate cause to preserve chain structure.
+	if ce, ok := cause.(*Error); ok {
+		return append(attrs, slog.Attr{Key: "cause", Value: ce.compact()})
+	}
+
+	return append(attrs, slog.String("cause", cause.Error()))
 }

@@ -38,10 +38,7 @@ func Test_New(t *testing.T) {
 				t.Errorf("Error() = %q, want %q", err.Error(), tt.wantMsg)
 			}
 
-			e, ok := err.(*Error)
-			if !ok {
-				t.Fatal("expected *Error")
-			}
+			e := requireExactError(t, err)
 
 			assertAttrs(t, e.Attrs(), tt.wantAttrs)
 		})
@@ -98,10 +95,7 @@ func Test_Wrap(t *testing.T) {
 				t.Errorf("Error() = %q, want %q", got.Error(), tt.wantMsg)
 			}
 
-			e, ok := got.(*Error)
-			if !ok {
-				t.Fatal("expected *Error")
-			}
+			e := requireExactError(t, got)
 
 			assertAttrs(t, e.Attrs(), tt.wantAttrs)
 		})
@@ -148,10 +142,7 @@ func Test_With(t *testing.T) {
 				t.Errorf("Error() = %q, want %q", got.Error(), tt.wantMsg)
 			}
 
-			e, ok := got.(*Error)
-			if !ok {
-				t.Fatal("expected *Error")
-			}
+			e := requireExactError(t, got)
 
 			assertAttrs(t, e.Attrs(), tt.wantAttrs)
 		})
@@ -207,7 +198,7 @@ func Test_LogValue_causeHasNoStackTrace(t *testing.T) {
 	inner := New("inner error", "detail", "x")
 	outer := Wrap(inner, "outer error", "component", "db")
 
-	val := outer.(*Error).LogValue()
+	val := requireExactError(t, outer).LogValue()
 	group := val.Group()
 
 	// Locate the "cause" attr in the outermost group.
@@ -235,7 +226,7 @@ func Test_LogValue_causeHasNoStackTrace(t *testing.T) {
 func Test_LogValue_outerHasStackTrace(t *testing.T) {
 	err := New("something failed", "k", "v")
 
-	val := err.(*Error).LogValue()
+	val := requireExactError(t, err).LogValue()
 
 	var found bool
 	for _, a := range val.Group() {
@@ -255,9 +246,9 @@ func Test_Wrap_singleStackPerChain(t *testing.T) {
 	middle := Wrap(inner, "middle context", "layer", "service")
 	outer := Wrap(middle, "outer context", "component", "handler")
 
-	innerE := inner.(*Error)
-	middleE := middle.(*Error)
-	outerE := outer.(*Error)
+	innerE := requireExactError(t, inner)
+	middleE := requireExactError(t, middle)
+	outerE := requireExactError(t, outer)
 
 	if len(innerE.stack) == 0 {
 		t.Error("inner (first errx.Error) should have a stack")
@@ -287,8 +278,8 @@ func Test_With_singleStackPerChain(t *testing.T) {
 	inner := New("root cause")
 	enriched := With(inner, "ctx", "yes")
 
-	innerE := inner.(*Error)
-	enrichedE := enriched.(*Error)
+	innerE := requireExactError(t, inner)
+	enrichedE := requireExactError(t, enriched)
 
 	if len(innerE.stack) == 0 {
 		t.Error("inner (first errx.Error) should have a stack")
@@ -363,7 +354,7 @@ func Test_Wrap_skipsStackForExternalProvider(t *testing.T) {
 	ext := &fakeStackErr{frames: []uintptr{1, 2, 3}}
 	wrapped := Wrap(ext, "service layer", "component", "api")
 
-	e := wrapped.(*Error)
+	e := requireExactError(t, wrapped)
 	if len(e.stack) != 0 {
 		t.Error("Wrap should not capture a stack when inner error has external StackTrace()")
 	}
@@ -408,4 +399,18 @@ func assertAttrs(t *testing.T, got, want []slog.Attr) {
 			t.Errorf("attr[%d] got %v, want %v", i, got[i], want[i])
 		}
 	}
+}
+
+// requireExactError verifies the concrete error type without traversing
+// the error chain.
+func requireExactError(t *testing.T, err error) *Error {
+	t.Helper()
+
+	//nolint:errorlint // Verify the exact error type, not a wrapped error.
+	e, ok := err.(*Error)
+	if !ok {
+		t.Fatalf("expected *Error, got %T", err)
+	}
+
+	return e
 }

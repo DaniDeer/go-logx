@@ -24,7 +24,7 @@ func Test_Join_filtersNils(t *testing.T) {
 	if got == nil {
 		t.Fatal("expected non-nil result")
 	}
-	m, ok := got.(*MultiError)
+	m, ok := got.(*MultiError) //nolint:errorlint // Verify the exact constructor return type.
 	if !ok {
 		t.Fatal("expected *MultiError")
 	}
@@ -129,7 +129,7 @@ func Test_Join_LogValue_plainErrorRendersAsString(t *testing.T) {
 	}
 	// Plain errors are not LogValuer; slog renders them via their Error() string.
 	// The Value kind will be KindAny wrapping the error itself.
-	if group[0].Value.Any() != plain {
+	if group[0].Value.Any() != plain { //nolint:errorlint // Verify original error identity.
 		t.Errorf("expected plain error as Any value, got %v", group[0].Value)
 	}
 }
