@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/DaniDeer/go-logx/errx"
 )
 
 type server struct {
 	httpServer  *http.Server
-	cancel      context.CancelFunc
 	logger      *slog.Logger
 	userService *UserService
 }
@@ -21,18 +21,18 @@ type server struct {
 // NewServer wires the middleware chain and registers routes.
 // requestLogger is outermost so auth and handler logs are captured in the
 // consolidated request log line it emits after the chain returns.
-func NewServer(port *int, cancel context.CancelFunc, logger *slog.Logger) *server {
+func NewServer(port *int, logger *slog.Logger) *server {
 	mux := http.NewServeMux()
 
 	srv := &http.Server{
-		Addr: fmt.Sprintf(":%d", *port),
+		Addr:              fmt.Sprintf("127.0.0.1:%d", *port),
+		ReadHeaderTimeout: 5 * time.Second,
 		// requestIDMiddleware is outermost so the ID is available on all paths including auth rejections.
 		Handler: requestIDMiddleware()(requestLogger(logger)(authMiddleware()(mux))),
 	}
 
 	s := &server{
 		httpServer:  srv,
-		cancel:      cancel,
 		logger:      logger.With(slog.String("component", "http_server")),
 		userService: NewUserService(logger),
 	}

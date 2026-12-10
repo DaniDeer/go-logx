@@ -25,12 +25,12 @@ func main() {
 	httpPort := flag.Int("port", 8080, "port to listen on")
 	flag.Parse()
 
-	status := run(ctx, cancel, httpPort)
+	status := run(ctx, httpPort)
 	cancel()
 	os.Exit(status)
 }
 
-func run(ctx context.Context, cancel context.CancelFunc, httpPort *int) int {
+func run(ctx context.Context, httpPort *int) int {
 	logger, cleanup, err := logx.New(logx.Config{
 		Level:       slog.LevelDebug,
 		AddSource:   true,
@@ -49,28 +49,51 @@ func run(ctx context.Context, cancel context.CancelFunc, httpPort *int) int {
 		}
 	}()
 
-	srv := NewServer(httpPort, cancel, logger)
+	srv := NewServer(httpPort, logger)
 
-	var serverErr error
+	serverErrors := make(chan error, 1)
 
 	go func() {
 		logger.Debug("starting http server")
-		serverErr = srv.Start()
+		serverErrors <- srv.Start()
 	}()
 
-	<-ctx.Done()
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	select {
+	case err := <-serverErrors:
+		if err != nil {
+			logger.Error("http server failed", slog.Any("error", err))
+			return 1
+		}
+		return 0
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		5*time.Second,
+	)
 	defer shutdownCancel()
 
 	logger.Debug("shutting down http server")
+
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("http server shutdown failed", slog.Any("error", err))
+
+		if closeErr := srv.httpServer.Close(); closeErr != nil {
+			logger.Error("http server close failed", slog.Any("error", closeErr))
+		}
+
+		if err := <-serverErrors; err != nil {
+			logger.Error("http server failed", slog.Any("error", err))
+		}
 		return 1
 	}
-	if serverErr != nil {
-		logger.Error("http server failed", slog.Any("error", serverErr))
+
+	if err := <-serverErrors; err != nil {
+		logger.Error("http server failed", slog.Any("error", err))
 		return 1
 	}
+
 	logger.Debug("http server shutdown complete")
 	return 0
 }

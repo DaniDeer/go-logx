@@ -50,15 +50,7 @@ func (s *UserService) FetchUsers(ctx context.Context) ([]User, error) {
 
 func (s *server) handleUsers(w http.ResponseWriter, r *http.Request) {
 
-	// Extract the context from the ResponseWriter — it carries the logger enriched by the
-	// middleware chain (request_id, user_id, etc.) without inflating r.Context().
-	var ctx context.Context
-	if ctxWriter, ok := w.(interface{ Context() context.Context }); ok {
-		ctx = ctxWriter.Context()
-	} else {
-		// Fallback to request context if not wrapped (e.g., during testing)
-		ctx = r.Context()
-	}
+	ctx := r.Context()
 
 	logger := logx.FromContext(ctx)
 

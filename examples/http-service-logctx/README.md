@@ -2,7 +2,7 @@
 
 A minimal HTTP service demonstrating a **LogContext** approach to request logging: a mutable struct stored in `r.Context()` that middlewares and handlers enrich during request processing. The outer logging middleware emits **one consolidated log line per request** after the entire handler chain returns.
 
-This is a deliberate contrast to the [`http-service`](../http-service/) example, which propagates an enriched `*slog.Logger` through the `ResponseWriter` context and emits separate log lines at each layer.
+This is a deliberate contrast to the [`http-service`](../http-service/) example, which propagates an enriched `*slog.Logger` through `r.Context()` and emits separate log lines at each layer.
 
 ## Files
 
@@ -13,7 +13,7 @@ This is a deliberate contrast to the [`http-service`](../http-service/) example,
 | `requestid_middleware.go` | `requestIDMiddleware`, `requestIDFrom` helper |
 | `log_context.go` | `LogContext` struct, `logContextKey`, `httpError` helper |
 | `logging_middleware.go` | `requestLogger` middleware, spy wrappers |
-| `auth_middleware.go` | Bearer token extraction, sets `logCtx.Username` |
+| `auth_middleware.go` | Demo authentication, sets `logCtx.Username` |
 | `handlers.go` | `UserService` (own logger only), `handleUsers`, `validateUser` |
 
 ## Middleware chain
@@ -28,7 +28,7 @@ requestIDMiddleware      reads X-Request-ID header; generates UUID if absent
 requestLogger            reads request_id from context into LogContext
       │                  starts spy wrappers (body bytes, status, response bytes)
       ▼
-authMiddleware           sets logCtx.Username  (returns 401 + captures error if missing)
+authMiddleware           sets logCtx.Username  (returns 401 + captures error if missing or invalid)
       │
       ▼
 handleUsers / UserService  calls httpError on failure → captures error in LogContext
@@ -148,13 +148,13 @@ logger.Info("served request",
 
 | Aspect | http-service | http-service-logctx |
 | -------- | ------------- | --------------------- |
-| Enrichment vehicle | `*slog.Logger` in `ResponseWriter` context | `*LogContext` in `r.Context()` |
+| Enrichment vehicle | `*slog.Logger` in `r.Context()` | `*LogContext` in `r.Context()` |
 | Log lines per request | 2+ ("request started", "request completed", debug lines from service) | 1 consolidated line from middleware, plus service debug lines |
 | Auth enrichment | Creates new logger with `user_id` added | Mutates `logCtx.Username` |
 | Error capture | Handler logs error, calls `http.Error` | `httpError()` captures error in `logCtx.Error` |
 | Service logger | `logx.FromContext(ctx)` (inherits all request fields) | Own injected logger (no request fields) |
 | Request fields on service logs? | Yes — `request_id`, `user_id`, etc. on every line | No — service logs are independent |
-| Context retrieval in handlers | Type assert on `ResponseWriter` | `r.Context().Value(logContextKey)` |
+| Context retrieval in handlers | `logx.FromContext(r.Context())` | `r.Context().Value(logContextKey)` |
 
 **When to prefer http-service (enriched logger):**
 
@@ -171,6 +171,11 @@ logger.Info("served request",
 
 ## How to run
 
+The server listens on `127.0.0.1` only. Authentication uses the public
+demo token `demo-token`, mapped to the separate identity `demo-user`.
+This demonstrates logging behavior, not production authentication.
+Authorization tokens are never intentionally included in log output.
+
 ```bash
 go run ./examples/http-service-logctx/
 ```
@@ -179,7 +184,7 @@ In another terminal:
 
 ```bash
 # Authenticated request (validation fails → 500 + error in log)
-curl -H "Authorization: Bearer alice" http://localhost:8080/users
+curl -H "Authorization: Bearer demo-token" http://localhost:8080/users
 
 # Missing token → 401
 curl http://localhost:8080/users
@@ -199,7 +204,7 @@ time=... level=INFO  msg="served request"
     request_id=3f2a...  method=GET  path=/users  client_ip=127.0.0.1:54321
     duration=151ms  request_body_bytes=0
     response_status=500  response_body_bytes=41
-    user=alice
+    user=demo-user
     error.message="user validation failed: invalid email format"
     error.validation=email_format  error.email=invalid-email
 ```
@@ -215,4 +220,4 @@ time=... level=INFO  msg="served request"
     error.message="missing or invalid authorization"
 ```
 
-Note: the rejection log carries no `user` field because `authMiddleware` never set `logCtx.Username` — the token was absent.
+Note: the rejection log carries no `user` field because `authMiddleware` never set `logCtx.Username` — authentication failed.

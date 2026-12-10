@@ -9,8 +9,8 @@ A minimal HTTP service demonstrating how to wire `go-logx` into a real service: 
 | `main.go` | Entry point — logger init, graceful shutdown |
 | `server.go` | HTTP server, middleware chain wiring, route registration |
 | `requestid_middleware.go` | `requestIDMiddleware`, `requestIDFrom` helper |
-| `logging_middleware.go` | `reqLoggerMiddleware`, spy wrappers, `responseWriterWithContext` |
-| `auth_middleware.go` | `authMiddleware`, Bearer token extraction |
+| `logging_middleware.go` | `reqLoggerMiddleware`, spy wrappers |
+| `auth_middleware.go` | `authMiddleware`, Demo authentication |
 | `handlers.go` | `UserService` (dual-logger pattern), request handler, validation |
 
 ## Middleware chain
@@ -25,7 +25,7 @@ requestIDMiddleware          reads X-Request-ID header; generates UUID if absent
 reqLoggerMiddleware          adds: request_id, method, path, remote_addr
       │                      logs: "request started"
       ▼
-authMiddleware               adds: user_id  (returns 401 if token missing)
+authMiddleware               adds: user_id  (returns 401 if token is missing or invalid)
       │
       ▼
 handler / UserService        reads: logx.FromContext(ctx)
@@ -36,30 +36,30 @@ reqLoggerMiddleware          logs: "request completed" with duration,
                              request_body_bytes, response_status, response_body_bytes
 ```
 
-Each middleware layer enriches the logger stored in the `ResponseWriter` context — no layer needs to know about the others.
+Each middleware layer enriches the logger stored in `r.Context()` — no layer needs to know about the others.
 
-Note: `requestIDMiddleware` is the exception — it stores the request ID in `r.Context()` because the ID is generated before the logger exists. `reqLoggerMiddleware` reads it via `requestIDFrom(r.Context())` and includes it in the enriched logger.
+The `requestIDMiddleware` runs first — it stores the request ID in `r.Context()` because the ID is generated before the logger exists. `reqLoggerMiddleware` reads it via `requestIDFrom(r.Context())` and includes it in the enriched logger.
 
 ## Key principles
 
-### 1. ResponseWriter context pattern
+### 1. Request context pattern
 
-The enriched logger lives on the `ResponseWriter`, not on `r.Context()`:
-
-```go
-next.ServeHTTP(&responseWriterWithContext{ResponseWriter: w, ctx: ctx}, r)
-```
-
-Handlers retrieve it via type assertion:
+Store the enriched logger in the request context using `logx.WithLogger`
+and propagate it through `r.WithContext()`:
 
 ```go
-if cw, ok := w.(interface{ Context() context.Context }); ok {
-    ctx = cw.Context()
-}
-logger := logx.FromContext(ctx)
+ctx := logx.WithLogger(r.Context(), reqLogger)
+next.ServeHTTP(sw, r.WithContext(ctx))
 ```
 
-This keeps `r.Context()` clean — it carries only request lifecycle signals (cancellation, deadlines), not framework data.
+Handlers retrieve the logger directly from the request context:
+
+```go
+logger := logx.FromContext(r.Context())
+```
+
+This preserves cancellation, deadlines, and existing context values
+without requiring a custom ResponseWriter context.
 
 ### 2. Composable middleware enrichment
 
@@ -68,7 +68,7 @@ Each middleware reads the current logger, adds its own fields, and writes an upd
 ```go
 // authMiddleware — reads whatever is in context, adds user_id on top
 logger := logx.FromContext(ctx)
-authedCtx := logx.WithLogger(ctx, logger.With(slog.String("user_id", token)))
+authedCtx := logx.WithLogger(ctx, logger.With(slog.String("user_id", "demo-user")))
 ```
 
 ### 3. Service logger propagation
@@ -104,6 +104,11 @@ logger.Info("request completed",
 
 ## How to run
 
+The server listens on `127.0.0.1` only. Authentication uses the public
+demo token `demo-token`, mapped to the separate identity `demo-user`.
+This demonstrates logging behavior, not production authentication.
+Authorization tokens are never intentionally included in log output.
+
 ```bash
 go run ./examples/http-service/
 ```
@@ -112,7 +117,7 @@ In another terminal:
 
 ```bash
 # Authenticated request
-curl -H "Authorization: Bearer user-42" http://localhost:8080/users
+curl -H "Authorization: Bearer demo-token" http://localhost:8080/users
 
 # Missing token → 401
 curl http://localhost:8080/users
@@ -130,13 +135,13 @@ time=... level=INFO  msg="request started"
 # authMiddleware — user identified (user_id added to all subsequent logs)
 # handler — UserService.FetchUsers
 time=... level=DEBUG msg="querying database"
-    request_id=3f2a...  method=GET  path=/users  remote_addr=...  user_id=user-42
+    request_id=3f2a...  method=GET  path=/users  remote_addr=...  user_id=demo-user
 
 time=... level=DEBUG msg="database query completed"
-    request_id=3f2a...  ...  user_id=user-42
+    request_id=3f2a...  ...  user_id=demo-user
 
 time=... level=INFO  msg="users fetched successfully"
-    request_id=3f2a...  ...  user_id=user-42  user_count=2
+    request_id=3f2a...  ...  user_id=demo-user  user_count=2
 
 # reqLoggerMiddleware — request completes
 time=... level=INFO  msg="request completed"

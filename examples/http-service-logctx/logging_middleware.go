@@ -37,8 +37,25 @@ func (w *spyResponseWriter) Write(b []byte) (int, error) {
 }
 
 func (w *spyResponseWriter) WriteHeader(statusCode int) {
-	w.statusCode = statusCode
+	if w.statusCode != 0 {
+		return
+	}
+
 	w.ResponseWriter.WriteHeader(statusCode)
+
+	// Informational responses do not finalize the response,
+	// except for Switching Protocols.
+	if statusCode >= 200 || statusCode == http.StatusSwitchingProtocols {
+		w.statusCode = statusCode
+	}
+}
+
+// StatusCode returns the effective final HTTP response status.
+func (w *spyResponseWriter) StatusCode() int {
+	if w.statusCode == 0 {
+		return http.StatusOK
+	}
+	return w.statusCode
 }
 
 // requestLogger creates a LogContext, stores it in the request context so
@@ -65,9 +82,6 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 
 			duration := time.Since(start)
 
-			// Read back the (possibly enriched) LogContext from the request context.
-			logCtx, _ = r.Context().Value(logContextKey).(*LogContext)
-
 			attrs := []any{
 				slog.String("request_id", logCtx.RequestID),
 				slog.String("method", r.Method),
@@ -75,15 +89,15 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				slog.String("client_ip", r.RemoteAddr),
 				slog.Duration("duration", duration),
 				slog.Int("request_body_bytes", sr.bytesRead),
-				slog.Int("response_status", sw.statusCode),
+				slog.Int("response_status", sw.StatusCode()),
 				slog.Int("response_body_bytes", sw.bytesWritten),
 			}
 
-			if logCtx != nil && logCtx.Username != "" {
+			if logCtx.Username != "" {
 				attrs = append(attrs, slog.String("user", logCtx.Username))
 			}
 
-			if logCtx != nil && logCtx.Error != nil {
+			if logCtx.Error != nil {
 				attrs = append(attrs, slog.Any("error", logCtx.Error))
 			}
 

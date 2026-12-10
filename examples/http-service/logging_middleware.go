@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -42,27 +41,29 @@ func (w *spyResponseWriter) Write(b []byte) (int, error) {
 }
 
 func (w *spyResponseWriter) WriteHeader(statusCode int) {
-	w.statusCode = statusCode
+	if w.statusCode != 0 {
+		return
+	}
+
 	w.ResponseWriter.WriteHeader(statusCode)
+
+	// Informational responses do not finalize the response,
+	// except for Switching Protocols.
+	if statusCode >= 200 || statusCode == http.StatusSwitchingProtocols {
+		w.statusCode = statusCode
+	}
 }
 
-// responseWriterWithContext wraps http.ResponseWriter and carries a custom context
-// separate from r.Context(). This keeps request-scoped logger data out of the
-// request context while still making it accessible to handlers via type assertion.
-type responseWriterWithContext struct {
-	http.ResponseWriter
-	ctx context.Context
+// StatusCode returns the effective final HTTP response status.
+func (w *spyResponseWriter) StatusCode() int {
+	if w.statusCode == 0 {
+		return http.StatusOK
+	}
+	return w.statusCode
 }
 
-// Context returns the custom context carried by this response writer.
-// Handlers retrieve the enriched logger via logx.FromContext(w.(interface{ Context() context.Context }).Context()).
-func (w *responseWriterWithContext) Context() context.Context {
-	return w.ctx
-}
-
-// reqLoggerMiddleware enriches the logger with request-scoped fields, stores it in a
-// custom context on the ResponseWriter, and logs request start and completion.
-// Using the ResponseWriter context instead of r.WithContext() keeps the request context clean.
+// reqLoggerMiddleware enriches the request context with a logger
+// and records request start and completion.
 func reqLoggerMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,18 +84,13 @@ func reqLoggerMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 			sr := &spyReadCloser{ReadCloser: r.Body}
 			r.Body = sr
 			sw := &spyResponseWriter{ResponseWriter: w}
-			// Forward the wrapped ResponseWriter with the custom context to the next handler.
-			// This allows handlers to access the enriched logger via the context on the ResponseWriter.
-			next.ServeHTTP(&responseWriterWithContext{
-				ResponseWriter: sw,
-				ctx:            ctx,
-			}, r)
+			next.ServeHTTP(sw, r.WithContext(ctx))
 
 			reqLogger.Info(
 				"request completed",
 				slog.Duration("duration", time.Since(start)),
 				slog.Int("request_body_bytes", sr.bytesRead),
-				slog.Int("response_status", sw.statusCode),
+				slog.Int("response_status", sw.StatusCode()),
 				slog.Int("response_body_bytes", sw.bytesWritten),
 			)
 		})

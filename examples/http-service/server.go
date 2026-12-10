@@ -7,30 +7,30 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/DaniDeer/go-logx/errx"
 )
 
 type server struct {
 	httpServer  *http.Server
-	cancel      context.CancelFunc
 	logger      *slog.Logger
 	userService *UserService
 }
 
-func NewServer(port int, cancel context.CancelFunc, logger *slog.Logger) *server {
+func NewServer(port int, logger *slog.Logger) *server {
 
 	mux := http.NewServeMux()
 
 	srv := &http.Server{
-		Addr: fmt.Sprintf(":%d", port),
+		Addr:              fmt.Sprintf("127.0.0.1:%d", port),
+		ReadHeaderTimeout: 5 * time.Second,
 		// requestIDMiddleware is outermost so the ID is available on all paths including auth rejections.
 		Handler: requestIDMiddleware()(reqLoggerMiddleware(logger)(authMiddleware()(mux))),
 	}
 
 	s := &server{
 		httpServer:  srv,
-		cancel:      cancel,
 		logger:      logger,
 		userService: NewUserService(logger),
 	}
