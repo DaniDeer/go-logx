@@ -364,3 +364,48 @@ func (s *UserService) Warmup() {
 - [`examples/errx-attrs`](examples/errx-attrs/main.go) — `errx.Attrs(err)` + `attr.Args` + `attr.Merge` for building custom error-reporting pipelines
 - [`examples/multi-error`](examples/multi-error/main.go) — `errx.Join` for batch processing and multi-field validation (one log event per operation)
 - [`examples/build-info`](examples/build-info/main.go) — `Config.DefaultAttrs` + `Config.Build` for stamping every log line with service identity and build metadata
+
+## Development and Validation
+
+Nix provides the canonical development environment with pinned tool versions.
+
+Enter the development environment:
+
+```bash
+nix develop --no-update-lock-file
+```
+
+Run the complete repository quality gate:
+
+```bash
+./scripts/verify-all.sh
+```
+
+Alternatively, run all checks directly through Nix:
+
+```bash
+nix develop --no-update-lock-file --command ./scripts/verify-all.sh
+```
+
+The verification scripts can also be executed individually:
+
+| Quality Gate | Script |
+| ------------ | ------ |
+| Formatting | [`verify-formatting.sh`](scripts/verify-formatting.sh) |
+| Code | [`verify-code.sh`](scripts/verify-code.sh) |
+| Tests | [`verify-tests.sh`](scripts/verify-tests.sh) |
+| Security | [`verify-security.sh`](scripts/verify-security.sh) |
+| Documentation | [`verify-documentation.sh`](scripts/verify-documentation.sh) |
+| Infrastructure | [`verify-infrastructure.sh`](scripts/verify-infrastructure.sh) |
+
+Coverage reports are generated under `dist/coverage/`, including
+a function-level summary and an HTML report.
+
+The security quality gate requires access to the Go vulnerability database.
+Documentation link validation is offline.
+
+Verification scripts do not intentionally modify source files,
+dependency metadata, or flake inputs.
+
+See [AGENTS.md](AGENTS.md) for the repository's engineering standards
+and contribution workflow.

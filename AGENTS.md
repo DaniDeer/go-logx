@@ -71,35 +71,47 @@ infrastructure.
 - Keep examples executable and aligned with the public API.
 - Avoid duplicating API documentation across multiple files.
 - Introduce additional documentation infrastructure only when justified.
-- Validate Markdown with the repository's markdownlint configuration.
+- Validate documentation with `scripts/verify-documentation.sh`.
 
 ## Validation
 
-Run relevant checks within the canonical development environment:
+The repository's `scripts/verify-*.sh` scripts are the canonical
+validation entry points for developers, agents, and CI.
+
+Run the complete quality gate within the canonical development environment:
 
 ```bash
-go mod verify
-go build -mod=readonly ./...
-go vet -mod=readonly ./...
-go test -mod=readonly -race -count=3 -timeout=90s ./...
+nix develop --no-update-lock-file --command ./scripts/verify-all.sh
 ```
 
-For cross-platform static analysis:
+Within an active development environment, run:
 
 ```bash
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -mod=readonly ./...
+./scripts/verify-all.sh
 ```
 
-For Nix changes:
+Use focused quality gates during implementation:
 
-```bash
-nixfmt --check flake.nix
-nix flake check --no-build --all-systems --no-update-lock-file
-```
+| Script | Responsibility |
+| -------- | ---------------- |
+| `scripts/verify-formatting.sh` | Go formatting and imports |
+| `scripts/verify-code.sh` | Module integrity, build, vet, and lint |
+| `scripts/verify-tests.sh` | Regression, race detection, and coverage |
+| `scripts/verify-security.sh` | Go vulnerability analysis |
+| `scripts/verify-documentation.sh` | Markdown, local links, and anchors |
+| `scripts/verify-infrastructure.sh` | Nix, shell scripts, and CI workflows |
+| `scripts/verify-all.sh` | Complete quality gate orchestration |
 
-Use `path:$PWD` as the flake reference when evaluating untracked files.
-
-For shell script changes, run ShellCheck.
+- Run relevant focused checks during implementation.
+- Run the complete quality gate before integrated acceptance.
+- Keep validation logic in the verification scripts rather than duplicating
+  commands in documentation or CI workflows.
+- Keep verification scripts non-mutating with respect to source files,
+  dependency metadata, and flake inputs.
+- Store generated validation artifacts under `dist/`.
+- Use `path:$PWD` as the flake reference when evaluating untracked files.
+- Do not treat cross-platform static analysis as native runtime validation.
+- Report skipped checks and validation failures explicitly.
 
 ## Repository Workflow
 
