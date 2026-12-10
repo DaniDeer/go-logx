@@ -30,6 +30,10 @@ type Order struct {
 }
 
 func main() {
+	os.Exit(execute())
+}
+
+func execute() (status int) {
 	logger, cleanup, err := logx.New(logx.Config{
 		Level:       slog.LevelDebug,
 		Console:     true,
@@ -37,17 +41,20 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := cleanup(); err != nil {
 			fmt.Fprintf(os.Stderr, "failed to clean up logger: %v\n", err)
+			status = 1
 		}
 	}()
 
 	runBatch(logger)
 	fmt.Fprintln(os.Stderr)
 	runValidation(logger)
+
+	return 0
 }
 
 // runBatch processes a list of orders. Errors from individual items are

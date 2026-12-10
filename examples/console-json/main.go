@@ -20,6 +20,10 @@ import (
 )
 
 func main() {
+	os.Exit(execute())
+}
+
+func execute() (status int) {
 	textLogger, cleanupText, err := logx.New(logx.Config{
 		Level:       slog.LevelDebug,
 		Console:     true,
@@ -27,11 +31,12 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize text logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := cleanupText(); err != nil {
 			fmt.Fprintf(os.Stderr, "failed to clean up text logger: %v\n", err)
+			status = 1
 		}
 	}()
 
@@ -42,11 +47,12 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize json logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := cleanupJSON(); err != nil {
 			fmt.Fprintf(os.Stderr, "failed to clean up json logger: %v\n", err)
+			status = 1
 		}
 	}()
 
@@ -71,4 +77,6 @@ func main() {
 		slog.String("path", "/users"),
 		slog.Any("error", svcErr),
 	)
+
+	return 0
 }

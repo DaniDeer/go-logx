@@ -14,8 +14,13 @@ import (
 )
 
 func main() {
+	os.Exit(execute())
+}
+
+func execute() (status int) {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
 
 	logger, cleanup, err := logx.New(logx.Config{
 		Level:       slog.LevelDebug,
@@ -30,22 +35,18 @@ func main() {
 	// In that case, we print the error to stderr and exit with a non-zero status code.
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
-	// Instead of defer cleanup(), we call it explicitly and log any errors it returns.
-	// This ensures that we handle cleanup errors properly.
+	// Report cleanup failures through the process exit status.
 	defer func() {
 		if err := cleanup(); err != nil {
 			fmt.Fprintf(os.Stderr, "failed to clean up logger: %v\n", err)
-			os.Exit(1)
+			status = 1
 		}
 	}()
 
-	run(ctx, cancel, logger)
-	//status := run(ctx, cancel, logger)
-	//cancel()
-	//os.Exit(status)
+	return run(ctx, cancel, logger)
 }
 
 // Use dependency injection to pass the logger to the run function, which simulates handling a request and logging an error with structured attributes.

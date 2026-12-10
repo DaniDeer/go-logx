@@ -27,6 +27,10 @@ import (
 )
 
 func main() {
+	os.Exit(execute())
+}
+
+func execute() (status int) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
@@ -36,11 +40,12 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := cleanup(); err != nil {
 			fmt.Fprintf(os.Stderr, "failed to clean up logger: %v\n", err)
+			status = 1
 		}
 	}()
 
@@ -55,6 +60,8 @@ func main() {
 	ctx = logx.WithLogger(ctx, logger)
 
 	processRequest(ctx, "req-xyz", "POST", "/orders")
+
+	return 0
 }
 
 // processRequest simulates an HTTP handler.
