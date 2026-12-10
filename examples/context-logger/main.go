@@ -5,9 +5,10 @@
 // logx.FromContext wherever logging is needed.
 //
 // Call chain: main → processRequest → queryDB
-//   main          — initializes the logger, enriches it with service-level fields
-//   processRequest — enriches further with request-scoped fields, stores in context
-//   queryDB        — retrieves the logger from context, logs with all prior fields
+//
+//	main          — initializes the logger, enriches it with service-level fields
+//	processRequest — enriches further with request-scoped fields, stores in context
+//	queryDB        — retrieves the logger from context, logs with all prior fields
 //
 // Each layer adds fields without knowing about the layers above or below it.
 package main

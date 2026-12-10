@@ -23,7 +23,7 @@ func NewServer(port int, cancel context.CancelFunc, logger *slog.Logger) *server
 	mux := http.NewServeMux()
 
 	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%d", port),
+		Addr: fmt.Sprintf(":%d", port),
 		// requestIDMiddleware is outermost so the ID is available on all paths including auth rejections.
 		Handler: requestIDMiddleware()(reqLoggerMiddleware(logger)(authMiddleware()(mux))),
 	}

@@ -83,7 +83,7 @@ func reqLoggerMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 			sr := &spyReadCloser{ReadCloser: r.Body}
 			r.Body = sr
 			sw := &spyResponseWriter{ResponseWriter: w}
-			// Forward the wrapped ResponseWriter with the custom context to the next handler. 
+			// Forward the wrapped ResponseWriter with the custom context to the next handler.
 			// This allows handlers to access the enriched logger via the context on the ResponseWriter.
 			next.ServeHTTP(&responseWriterWithContext{
 				ResponseWriter: sw,

@@ -55,9 +55,9 @@ func main() {
 func runBatch(logger *slog.Logger) {
 	orders := []Order{
 		{ID: "o-1", Amount: 1999, Email: "alice@example.com"},
-		{ID: "o-2", Amount: -50, Email: "bob@example.com"},    // negative amount
+		{ID: "o-2", Amount: -50, Email: "bob@example.com"}, // negative amount
 		{ID: "o-3", Amount: 500, Email: "charlie@example.com"},
-		{ID: "o-4", Amount: 750, Email: ""},                   // missing email
+		{ID: "o-4", Amount: 750, Email: ""}, // missing email
 	}
 
 	logger.Info("starting batch", slog.Int("total", len(orders)))
@@ -114,9 +114,9 @@ type UserInput struct {
 
 func runValidation(logger *slog.Logger) {
 	input := UserInput{
-		Name:     "Al",              // too short
-		Email:    "not-an-email",    // invalid format
-		Password: "secret",          // too short
+		Name:     "Al",           // too short
+		Email:    "not-an-email", // invalid format
+		Password: "secret",       // too short
 	}
 
 	// validateUser returns a *MultiError (via errx.Join) or nil.

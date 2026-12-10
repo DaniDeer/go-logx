@@ -136,7 +136,7 @@ func stackValueNonEmpty(rv reflect.Value) bool {
 	switch rv.Kind() {
 	case reflect.Slice, reflect.Array:
 		return rv.Len() > 0
-	case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Chan, reflect.Func:
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Chan, reflect.Func:
 		return !rv.IsNil()
 	default:
 		return true

@@ -113,4 +113,3 @@ func validateUser(user User) error {
 
 	return nil
 }
-
