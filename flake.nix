@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     # Temporary Go security pin shared with hyperv-connect.
-    nixpkgs-go.url = "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230";
+    nixpkgs-go.url = "github:NixOS/nixpkgs/636b276fe867bd538c548cac5d203a61246a4fd9";
   };
 
   outputs =
