@@ -60,16 +60,16 @@ func main() {
 
 #### Config
 
-| Field          | Type          | Description                                                                                                |
+| Field | Type | Description |
 | -------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Level`        | `slog.Level`  | Minimum log level for console output                                                                       |
-| `AddSource`    | `bool`        | Include source file and line number                                                                        |
-| `Console`      | `bool`        | Enable console output (writes to `os.Stderr`)                                                              |
-| `ConsoleJSON`  | `bool`        | Use JSON format for console (default: text)                                                                |
-| `File`         | `string`      | Log file path; empty disables file output                                                                  |
-| `FileLevel`    | `slog.Level`  | Minimum log level for file output                                                                          |
-| `DefaultAttrs` | `[]slog.Attr` | Attrs attached to every log line (service name, region, env, …)                                            |
-| `Build`        | `*BuildInfo`  | Adds a `build.*` group to every log line; `build.go` (Go runtime version) is always included automatically |
+| `Level` | `slog.Level` | Minimum log level for console output |
+| `AddSource` | `bool` | Include source file and line number |
+| `Console` | `bool` | Enable console output (writes to `os.Stderr`) |
+| `ConsoleJSON` | `bool` | Use JSON format for console (default: text) |
+| `File` | `string` | Log file path; empty disables file output |
+| `FileLevel` | `slog.Level` | Minimum log level for file output |
+| `DefaultAttrs` | `[]slog.Attr` | Attrs attached to every log line (service name, region, env, …) |
+| `Build` | `*BuildInfo` | Adds a `build.*` group to every log line; `build.go` (Go runtime version) is always included automatically |
 
 `BuildInfo` fields: `Version`, `Commit`, `Date` — typically set via `-ldflags` at build time.
 
@@ -185,12 +185,12 @@ This is by design: each error is self-contained. Attrs, stack trace, and the cau
 
 #### Creating Errors
 
-| Function                       | Description                                                         |
+| Function | Description |
 | ------------------------------ | ------------------------------------------------------------------- |
-| `errx.New(msg, args...)`       | New error with message, attrs, and stack                            |
-| `errx.Wrap(err, msg, args...)` | Wrap an error with a new message, attrs, and stack                  |
-| `errx.With(err, args...)`      | Attach attrs and stack to an existing error                         |
-| `errx.Join(errs...)`           | Collect multiple errors into one; returns nil if all inputs are nil |
+| `errx.New(msg, args...)` | New error with message, attrs, and stack |
+| `errx.Wrap(err, msg, args...)` | Wrap an error with a new message, attrs, and stack |
+| `errx.With(err, args...)` | Attach attrs and stack to an existing error |
+| `errx.Join(errs...)` | Collect multiple errors into one; returns nil if all inputs are nil |
 
 `args` accepts alternating `key, value` pairs or `slog.Attr` values directly.
 
@@ -294,11 +294,11 @@ merged := attr.Merge(outerAttrs, innerAttrs)
 
 `errx.Wrap` and `errx.With` detect existing stack traces before calling `runtime.Callers`. Detection uses three layers:
 
-| Layer | Interface / Method                             | Works for                                                                                                                                                                                                         |
+| Layer | Interface / Method | Works for |
 | ----- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | `stackProvider` — `StackFrames() []StackFrame` | `*errx.Error` and custom types that normalize to errx frames                                                                                                                                                      |
-| 2     | `stackTracer` — `StackTrace() any`             | New code that explicitly adopts this contract                                                                                                                                                                     |
-| 3     | Reflect fallback                               | [`pkg/errors`](https://pkg.go.dev/github.com/pkg/errors), [`cockroachdb/errors`](https://pkg.go.dev/github.com/cockroachdb/errors), and similar (concrete `StackTrace()` return type prevents interface matching) |
+| 1 | `stackProvider` — `StackFrames() []StackFrame` | `*errx.Error` and custom types that normalize to errx frames |
+| 2 | `stackTracer` — `StackTrace() any` | New code that explicitly adopts this contract |
+| 3 | Reflect fallback | [`pkg/errors`](https://pkg.go.dev/github.com/pkg/errors), [`cockroachdb/errors`](https://pkg.go.dev/github.com/cockroachdb/errors), and similar (concrete `StackTrace()` return type prevents interface matching) |
 
 ```go
 import pkgerrors "github.com/pkg/errors"
