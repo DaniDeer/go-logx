@@ -121,7 +121,7 @@ If you build with Docker, you can use `ARG` and `--build-arg` to pass build meta
 
 Every log line carries:
 
-```
+```text
 service=order-api env=production region=eu-west-1 build.version=v1.2.3 build.commit=abc123 build.date=2024-01-15T10:00:00Z build.go=go1.26.2
 ```
 

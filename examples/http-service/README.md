@@ -5,7 +5,7 @@ A minimal HTTP service demonstrating how to wire `go-logx` into a real service: 
 ## Files
 
 | File | Role |
-|---|---|
+| --- | --- |
 | `main.go` | Entry point — logger init, graceful shutdown |
 | `server.go` | HTTP server, middleware chain wiring, route registration |
 | `requestid_middleware.go` | `requestIDMiddleware`, `requestIDFrom` helper |
@@ -15,7 +15,7 @@ A minimal HTTP service demonstrating how to wire `go-logx` into a real service: 
 
 ## Middleware chain
 
-```
+```text
 Incoming request
       │
       ▼
@@ -122,7 +122,7 @@ curl http://localhost:8080/users
 
 Successful request (annotated):
 
-```
+```text
 # reqLoggerMiddleware — request starts
 time=... level=INFO  msg="request started"
     request_id=3f2a...  method=GET  path=/users  remote_addr=127.0.0.1:54321
@@ -146,7 +146,7 @@ time=... level=INFO  msg="request completed"
 
 Rejected request (missing token):
 
-```
+```text
 time=... level=WARN  msg="request rejected: missing or invalid authorization"
     request_id=9c1b...  method=GET  path=/users  remote_addr=127.0.0.1:54322
 

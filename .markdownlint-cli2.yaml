@@ -1,0 +1,19 @@
+config:
+  default: true
+  MD010:
+    code_blocks: false
+  MD013: false
+  MD024:
+    siblings_only: true
+  MD046:
+    style: fenced
+
+globs:
+  - "**/*.md"
+
+ignores:
+  - ".git/**"
+  - ".devcontainer/.toolchain/**"
+  - "result/**"
+  - "result-*/**"
+  - "dist/**"

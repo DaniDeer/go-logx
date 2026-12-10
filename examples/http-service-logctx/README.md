@@ -7,7 +7,7 @@ This is a deliberate contrast to the [`http-service`](../http-service/) example,
 ## Files
 
 | File | Role |
-|---|---|
+| --- | --- |
 | `main.go` | Entry point — logger init, graceful shutdown |
 | `server.go` | HTTP server, middleware chain wiring, route registration |
 | `requestid_middleware.go` | `requestIDMiddleware`, `requestIDFrom` helper |
@@ -18,7 +18,7 @@ This is a deliberate contrast to the [`http-service`](../http-service/) example,
 
 ## Middleware chain
 
-```
+```text
 Incoming request
       │
       ▼
@@ -46,12 +46,12 @@ Each middleware and handler writes to the shared `LogContext` — no layer needs
 All three loggers are derived from the same root `*slog.Logger` created by `logx.New` in `main.go`, but each serves a distinct role:
 
 | Logger | Where | Component tag | Purpose |
-|--------|-------|--------------|---------|
+| -------- | ------- | -------------- | --------- |
 | Request logger | `logger` passed to `requestLogger` | none | Emits one "served request" line per request — the access log |
 | Server logger | `s.logger` (`component=http_server`) | `http_server` | Lifecycle events: server start, stop, shutdown; fallback for I/O errors after response headers are sent |
 | Service logger | `s.userService.logger` (`component=user_service`) | `user_service` | Operational events inside `UserService`: queries, cache hits, background work |
 
-```
+```text
 logx.New(Config)
     │
     ├─► requestLogger(logger) ─────────────────── emits "served request" (no component)
@@ -147,7 +147,7 @@ logger.Info("served request",
 ## Comparison with http-service
 
 | Aspect | http-service | http-service-logctx |
-|--------|-------------|---------------------|
+| -------- | ------------- | --------------------- |
 | Enrichment vehicle | `*slog.Logger` in `ResponseWriter` context | `*LogContext` in `r.Context()` |
 | Log lines per request | 2+ ("request started", "request completed", debug lines from service) | 1 consolidated line from middleware, plus service debug lines |
 | Auth enrichment | Creates new logger with `user_id` added | Mutates `logCtx.Username` |
@@ -157,11 +157,13 @@ logger.Info("served request",
 | Context retrieval in handlers | Type assert on `ResponseWriter` | `r.Context().Value(logContextKey)` |
 
 **When to prefer http-service (enriched logger):**
+
 - You want every log line from every layer to carry request correlation fields (`request_id`, `user_id`).
 - Log search tools or alerting pipelines rely on per-line fields for filtering.
 - Multiple layers emit independent logs that must be correlated.
 
 **When to prefer http-service-logctx (LogContext):**
+
 - You want a single structured summary line per request (access-log style).
 - You prefer less log volume and simpler log pipelines.
 - Service logs and request logs are consumed separately.
@@ -187,7 +189,7 @@ curl http://localhost:8080/users
 
 Authenticated request:
 
-```
+```text
 # UserService debug logs — own logger, component=user_service, no request fields
 time=... level=DEBUG msg="querying database"        component=user_service
 time=... level=DEBUG msg="database query completed" component=user_service
@@ -204,7 +206,7 @@ time=... level=INFO  msg="served request"
 
 Rejected request (missing token):
 
-```
+```text
 # requestLogger — captures the auth rejection in a single line
 time=... level=INFO  msg="served request"
     request_id=9c1b...  method=GET  path=/users  client_ip=127.0.0.1:54322
