@@ -17,3 +17,28 @@ func stackAttrs(stack []StackFrame) any {
 
 	return out
 }
+
+// selectStack selects the deepest normalizable stack from the
+// shared linear error context.
+//
+// Stack presence is preserved even if no provider can be normalized.
+// Independent child branches are deliberately excluded.
+func selectStack(err error) stackInspection {
+	var selected stackInspection
+
+	walkErrorTree(err, func(node traversalNode) bool {
+		current := inspectStack(node.err)
+
+		if current.present {
+			selected.present = true
+		}
+
+		if len(current.frames) > 0 {
+			selected.frames = current.frames
+		}
+
+		return !node.multi
+	})
+
+	return selected
+}

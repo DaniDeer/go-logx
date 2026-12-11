@@ -26,21 +26,10 @@ func (e *Error) LogValue() slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
-// innermostStack walks the error chain and returns the frames from the deepest
-// stackProvider that has them. This is the most useful stack — closest to the error origin.
+// innermostStack returns the deepest normalizable stack
+// from the shared linear error context.
 func innermostStack(err error) []StackFrame {
-	var deepest []StackFrame
-
-	for err != nil {
-		if sp, ok := err.(stackProvider); ok {
-			if frames := sp.StackFrames(); len(frames) > 0 {
-				deepest = frames
-			}
-		}
-		err = errors.Unwrap(err)
-	}
-
-	return deepest
+	return selectStack(err).frames
 }
 
 // compact serializes the error without a stack trace. Used for cause chain entries

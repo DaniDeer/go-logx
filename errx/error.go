@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"reflect"
 	"runtime"
 	"slices"
 
@@ -81,67 +80,24 @@ type stackTracer interface {
 	StackTrace() any
 }
 
-// hasStack reports whether the error chain already carries a stack trace.
-// Detection is layered: (1) stackProvider (errx-native), (2) stackTracer (explicit
-// external contract), (3) reflect fallback for pkg/errors and similar libraries.
+// hasStack reports whether the shared linear error context
+// already carries a stack, including an unsupported external stack.
+//
+// Independent child branches do not suppress stack capture for
+// their enclosing shared context.
 func hasStack(err error) bool {
-	for err != nil {
-		if sp, ok := err.(stackProvider); ok && len(sp.StackFrames()) > 0 {
-			return true
+	found := false
+
+	walkErrorTree(err, func(node traversalNode) bool {
+		if inspectStack(node.err).present {
+			found = true
+			return false
 		}
-		if externalStack(err) {
-			return true
-		}
-		err = errors.Unwrap(err)
-	}
-	return false
-}
 
-// externalStack detects stack traces from external error packages.
-// It tries the stackTracer interface first (explicit contract), then falls back
-// to reflection for libraries like pkg/errors whose StackTrace() returns a
-// concrete type that cannot satisfy a generic interface.
-func externalStack(err error) bool {
-	var st stackTracer
-	if errors.As(err, &st) {
-		return stackValueNonEmpty(reflect.ValueOf(st.StackTrace()))
-	}
-	return reflectHasStack(err)
-}
+		return !node.multi
+	})
 
-// reflectHasStack detects a StackTrace() method on err via reflection.
-// Used as a last resort for libraries (e.g. pkg/errors) that define StackTrace()
-// with a concrete return type, which prevents interface matching.
-func reflectHasStack(err error) bool {
-	rv := reflect.ValueOf(err)
-	if !rv.IsValid() {
-		return false
-	}
-	m := rv.MethodByName("StackTrace")
-	if !m.IsValid() {
-		return false
-	}
-	mt := m.Type()
-	if mt.NumIn() != 0 || mt.NumOut() != 1 {
-		return false
-	}
-	return stackValueNonEmpty(m.Call(nil)[0])
-}
-
-// stackValueNonEmpty reports whether rv represents a non-empty stack value.
-// Handles all nilable kinds to avoid reflect.Value.IsNil panics.
-func stackValueNonEmpty(rv reflect.Value) bool {
-	if !rv.IsValid() {
-		return false
-	}
-	switch rv.Kind() {
-	case reflect.Slice, reflect.Array:
-		return rv.Len() > 0
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Chan, reflect.Func:
-		return !rv.IsNil()
-	default:
-		return true
-	}
+	return found
 }
 
 func (e *Error) Error() string {
