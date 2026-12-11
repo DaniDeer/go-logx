@@ -256,7 +256,7 @@ Release acceptance requires validation of:
 | Milestone | Scope |
 | --------- | ----- |
 | GLX-05 | Architecture, API contracts, handlers, and structured errors |
-| GLX-06 | File sinks, rotation, retention, and lifecycle |
+| GLX-06 | go-filesink integration, file sink configuration, and lifecycle acceptance |
 | GLX-07 | Optional OpenTelemetry correlation |
 | GLX-08 | Performance, resource efficiency, and security hardening |
 | GLX-09 | Release readiness |
@@ -328,3 +328,131 @@ context integration, and resource lifecycle.
 Native CI validation of the corrected implementation remains pending.
 The previously accepted CI baseline does not establish native runtime
 acceptance of subsequent implementation changes.
+
+### GLX-05.3 Logger Factory and Dependency Decision
+
+The logger factory test baseline was reassessed on 2026-12-11.
+Factory initialization and resource lifecycle acceptance remain incomplete.
+
+| Finding | Status | Resolution |
+| ------- | ------ | ---------- |
+| LF-01 | Open | Initialization failure tests reproduced and deferred to GLX-06. |
+| LF-02 to LF-06 | Open | File sink integration and lifecycle acceptance required. |
+| LF-07 | Resolved | Zero-value configuration provides a valid no-op logger. |
+| LF-08 to LF-10 | Open | Runtime error reporting, buffering, and resource ownership require acceptance. |
+| LT-01 | Resolved | Tests exercise production enrichment logic. |
+| LT-02 | Resolved | Enrichment tests use the public logger factory. |
+| LT-03 | Resolved | Enrichment tests exercise production handler composition. |
+| LT-04 | Resolved | Enrichment is validated across multiple records. |
+| LT-05 | Resolved | Build runtime version is checked against runtime.Version. |
+| LT-06 | Resolved | Combined enrichment test validates the intended combined behavior. |
+| LT-07 | Resolved | Misleading test helper documentation was removed. |
+
+#### Factory Validation
+
+- Seven factory and enrichment tests passed with race detection enabled.
+- Existing file contents were preserved during initialization and subsequent
+  logging.
+- Zero-value configuration produced a valid no-op logger.
+- Two initialization failure tests reproduced LF-01.
+- Both failing acceptance tests are temporarily skipped with an explicit
+  reference to LF-01 and GLX-06.
+- The deferred tests retain their original assertions.
+
+The skipped tests do not represent accepted behavior or resolved findings.
+They must be enabled and pass before release acceptance.
+
+#### File Sink Dependency Decision
+
+A comparative evaluation of file sink implementations was completed.
+The evaluation included dependency analysis, source review, lifecycle
+assessment, and focused runtime validation.
+
+None of the evaluated alternatives satisfied all required architecture
+contracts without additional remediation.
+
+The approved decision is to develop an independent file sink library:
+
+[go-filesink](https://github.com/DaniDeer/go-filesink)
+
+The library is developed independently and targets:
+
+- Explicit resource initialization and ownership.
+- Deterministic and concurrency-safe resource lifecycle.
+- Data integrity and safe filesystem operations.
+- Controlled rotation, retention, and compression.
+- Observable operational errors.
+- Bounded resource consumption.
+- Native cross-platform compatibility.
+- Go standard library only for production dependencies.
+
+The existing lumberjack dependency remains transitional until GLX-06.
+
+Detailed third-party findings are maintained separately for responsible
+disclosure and are not part of this public document.
+
+#### Development Sequencing
+
+Development of go-filesink proceeds independently of go-logx.
+
+The following work can continue without the new file sink implementation:
+
+| Milestone | Scope |
+| --------- | ----- |
+| GLX-05.4 | Attribute handling and deduplication |
+| GLX-05.5 | Context propagation |
+| GLX-05.6 | Structured error contracts |
+| GLX-05.7 | Error chains, trees, and stack traces |
+| GLX-05.8 | Structured error rendering |
+| GLX-05.9 | Integrated acceptance of independent architecture contracts |
+| GLX-06 | go-filesink integration and file sink acceptance |
+
+Final integrated acceptance remains dependent on GLX-06.
+
+#### Release Blockers
+
+- Replacement of the transitional lumberjack dependency.
+- Resolution of LF-01 and all remaining file sink lifecycle findings.
+- Removal of the temporary LF-01 test skips.
+- Successful integrated and native cross-platform acceptance.
+
+Passing the current regression suite does not establish release readiness.
+
+#### GLX-05.3 Integrated Validation
+
+Local integrated verification completed on 2026-12-11.
+
+- All six repository quality gates passed in 42 seconds.
+- Go 1.26.12 and Nix 2.36.0 were used.
+- Static analysis reported zero issues.
+- Race-enabled regression tests passed.
+- Seven focused logger factory and enrichment tests passed.
+- Two LF-01 acceptance tests remain explicitly deferred.
+- Linux and Windows-target vulnerability analysis reported zero reachable
+  vulnerabilities and zero findings in imported packages.
+- One module-level vulnerability finding remains for each target.
+- Documentation linting and offline link validation passed.
+
+Native cross-platform acceptance of the current implementation remains
+pending.
+
+#### GLX-05.3 Coverage
+
+| Package | Covered statements | Total statements | Coverage |
+| ------- | -----------------: | ---------------: | -------: |
+| attr | 18 | 19 | 94.7% |
+| errx | 98 | 104 | 94.2% |
+| internal/dedup | 8 | 8 | 100.0% |
+| logx | 58 | 65 | 89.2% |
+| Total | 182 | 196 | 92.9% |
+
+Coverage was aggregated from unique source blocks and cross-checked
+against the Go coverage summary.
+
+Overall statement coverage increased from 80.1% to 92.9%.
+The logx package coverage increased from 50.8% to 89.2%.
+
+The overall coverage target has been reached. Individual package
+targets and outstanding functional acceptance criteria remain applicable.
+
+No production implementation was changed during this checkpoint.

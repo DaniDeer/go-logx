@@ -50,7 +50,16 @@ The dependency direction is:
 - attr depends on internal/dedup.
 - logx is independent of errx and attr.
 - All public packages build on the Go standard library.
-- File rotation currently uses lumberjack.v2.
+- File rotation currently uses lumberjack.v2 as a transitional dependency.
+- The approved target architecture delegates file output, rotation, retention,
+  compression, and filesystem resource management to the independent
+  [go-filesink](https://github.com/DaniDeer/go-filesink) library.
+- go-logx remains responsible for structured logging, logger construction,
+  handler composition, context propagation, and structured errors.
+- The file sink integration must preserve explicit initialization errors,
+  deterministic cleanup, data integrity, and observable runtime failures.
+- Migration to go-filesink is tracked under GLX-06 and is required before
+  release acceptance.
 
 Preserve the independence of errx and logx. Applications must be
 able to use structured errors without adopting the logger factory.
