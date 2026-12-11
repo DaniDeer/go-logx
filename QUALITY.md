@@ -1,0 +1,280 @@
+# Quality and Security Baseline
+
+## Purpose
+
+This document records the engineering quality baseline, known architectural
+findings, security assessment, and release acceptance criteria for go-logx.
+
+The objective is a reliable, lightweight, cross-platform structured logging
+and error library that integrates naturally with the Go standard library.
+
+Structured errors are a core capability of go-logx, alongside structured
+logging. Both capabilities must remain independently usable.
+
+## Engineering Baseline
+
+- Nix-managed development environment.
+- Go 1.26.12 development toolchain.
+- Minimum Go version declared in `go.mod`: 1.26.2.
+- Explicit static analysis and linting configuration.
+- Race-enabled regression tests.
+- Automated statement coverage collection.
+- Source-based vulnerability analysis.
+- Reusable verification scripts shared by developers, agents, and CI.
+
+The canonical validation entry point is:
+
+```bash
+nix develop --no-update-lock-file --command ./scripts/verify-all.sh
+```
+
+See [AGENTS.md](AGENTS.md) for engineering governance and
+[README.md](README.md) for library usage.
+
+## Coverage Baseline
+
+The initial assessment uses consolidated statement coverage across the
+production library packages, including coverage contributed by example tests.
+
+| Package | Covered statements | Total statements | Coverage |
+| ------- | ------------------ | ---------------- | -------- |
+| `attr` | 18 | 19 | 94.7% |
+| `errx` | 98 | 104 | 94.2% |
+| `internal/dedup` | 8 | 8 | 100% |
+| `logx` | 5 | 54 | 9.3% |
+| Total | 129 | 185 | 69.7% |
+
+Coverage profiles may contain duplicate instrumentation blocks.
+Package-level calculations must consolidate identical blocks before
+calculating statement coverage.
+
+Statement coverage does not demonstrate semantic correctness, concurrency
+safety, resource ownership, or complete error-path validation.
+
+The principal coverage gap is the logger factory and handler infrastructure.
+
+## Security Baseline
+
+The assessment using Go 1.26.12 reported:
+
+| Assessment | Result |
+| ---------- | ------ |
+| Linux symbol-level vulnerabilities | 0 |
+| Windows symbol-level vulnerabilities | 0 |
+| Package-level vulnerabilities | 0 |
+| Module-level vulnerabilities | 1 |
+
+### Vulnerability Register
+
+| Vulnerability | Component | Status |
+| ------------- | --------- | ------ |
+| [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052) | Go standard library | Remediated by Go 1.26.12 |
+| [GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038) | Go standard library | No reachable vulnerable symbols identified; monitor |
+
+GO-2026-7038 concerns excessive memory consumption during JSON decoding.
+The reported fix is Go 1.27.5.
+
+The current assessment does not identify a reachable vulnerable execution
+path in go-logx. This finding is not currently a release blocker, subject
+to reassessment when the code, toolchain, dependencies, or vulnerability
+database changes.
+
+No vulnerability suppression or scanner exclusion has been introduced.
+
+Vulnerability scan results are time-dependent and do not establish the
+absence of security defects.
+
+## Architectural Findings
+
+The following findings originate from static source review.
+Their effects must be confirmed through focused tests where applicable.
+
+Priority definitions:
+
+- P0: Critical functional or operational contract.
+- P1: High-priority correctness, security, or lifecycle requirement.
+- P2: Important semantic, maintainability, or efficiency concern.
+- P3: Minor improvement or documentation clarification.
+
+### Logger Factory
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| LF-01 | File initialization errors may be deferred until writing or flushing | P1 |
+| LF-02 | Flush failure prevents the file close operation | P1 |
+| LF-03 | Cleanup is not synchronized with active buffered writes | P1 |
+| LF-04 | Repeated cleanup behavior is not explicitly defined | P1 |
+| LF-05 | Cleanup stops after the first closer error | P2 |
+| LF-06 | Rotation, retention, and buffering settings are fixed | P2 |
+| LF-07 | Behavior without configured sinks is not documented | P2 |
+| LF-08 | Runtime sink error reporting is not explicitly defined | P1 |
+| LF-09 | Buffered records may remain unwritten until cleanup | P2 |
+| LF-10 | Resource ownership and post-cleanup behavior are unspecified | P1 |
+
+### MultiHandler
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| MH-01 | Dispatch does not respect individual handler level filters | P0 |
+| MH-02 | A handler failure prevents subsequent handler execution | P0 |
+| MH-03 | Records are forwarded without defensive cloning | P1 |
+| MH-04 | The constructor retains the caller's handler slice | P1 |
+| MH-05 | Nil handler behavior is undefined | P1 |
+| MH-06 | Concurrency contracts are not explicitly validated | P1 |
+| MH-07 | Empty attribute and group semantics require validation | P2 |
+| MH-08 | All production MultiHandler methods lack test coverage | P0 |
+
+### Logger Tests
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| LT-01 | Test helpers duplicate production enrichment logic | P0 |
+| LT-02 | Existing enrichment tests bypass the public logger factory | P0 |
+| LT-03 | Existing enrichment tests bypass MultiHandler | P0 |
+| LT-04 | Every-line enrichment tests validate only one record | P1 |
+| LT-05 | Build runtime version is checked only by prefix | P2 |
+| LT-06 | Combined enrichment test does not validate its named order contract | P2 |
+| LT-07 | Test helper documentation incorrectly describes factory usage | P3 |
+
+### Attributes and Deduplication
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| AT-01 | BADKEY documentation describes a prefix instead of a key | P3 |
+| AT-02 | Mixed arguments require explicit slog compatibility validation | P2 |
+| AT-03 | Group helper lacks test coverage | P3 |
+| AT-04 | Merge allocation overhead requires benchmark-based assessment | P3 |
+| DD-01 | Group collision semantics require explicit documentation | P2 |
+| DD-02 | Empty-key group deduplication semantics require review | P2 |
+
+### Context Propagation
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| CT-01 | A stored nil logger bypasses the default logger fallback | P1 |
+| CT-02 | Implicit global default logger fallback requires documentation | P2 |
+| CT-03 | Context lifecycle preservation requires explicit contract tests | P2 |
+
+### Structured Errors
+
+| ID | Finding | Priority |
+| -- | ------- | -------- |
+| ER-01 | Stack detection does not consistently traverse error trees | P1 |
+| ER-02 | Repeated error inspection may increase traversal costs | P2 |
+| ER-03 | Reflection invokes external stack provider methods | P1 |
+| ER-04 | Stack detection accepts overly broad return value types | P2 |
+| ER-05 | Attribute accessors expose internal slices | P1 |
+| ER-06 | Stack accessors expose internal slices | P1 |
+| ER-07 | Automatic stack capture requires performance assessment | P2 |
+| ER-08 | Stack frames may expose sensitive build or filesystem paths | P1 |
+| ER-09 | Stack capture depth is fixed | P3 |
+| ER-10 | External stack detection and rendering are inconsistent | P1 |
+| ER-11 | Attribute extraction traverses linear chains only | P1 |
+| ER-12 | MultiError exposes its internal child error slice | P1 |
+| ER-13 | Wrapping and enrichment can lose structured cause information | P1 |
+| ER-14 | Innermost stack selection traverses linear chains only | P1 |
+| ER-15 | User attributes can collide with reserved rendering fields | P1 |
+| ER-16 | Nested causes may repeat attributes and error messages | P2 |
+| ER-17 | Structured rendering repeatedly traverses error chains | P2 |
+| ER-18 | Error rendering has no explicit traversal or depth bound | P2 |
+| ER-19 | MultiError flat-list documentation is imprecise | P3 |
+| ER-20 | External stack provider rendering requires a unified contract | P1 |
+
+ER-10 and ER-20 describe related aspects of the same architectural concern
+and should be addressed together.
+
+## Architecture Constraints
+
+The following constraints guide remediation:
+
+- Preserve compatibility with `log/slog` and standard Go error semantics.
+- Keep structured errors a first-class library capability.
+- Support error enrichment without requiring logging at every layer.
+- Preserve structured information across wrapping and composition.
+- Preserve independent error branches rather than silently merging
+  unrelated attributes.
+- Define resource ownership and lifecycle responsibilities explicitly.
+- Prefer immutable derived handlers and error containers.
+- Avoid global mutable configuration.
+- Avoid speculative abstractions and mandatory external frameworks.
+- Do not introduce implicit network listeners or telemetry exporters.
+- Evaluate performance using reproducible benchmarks.
+- Preserve public APIs unless a breaking change is explicitly approved.
+
+Changes to the structured error output schema, reserved attribute behavior,
+and stack capture policy require explicit compatibility assessment.
+
+## Release Acceptance Criteria
+
+### Coverage Targets
+
+The following statement coverage targets apply to future release readiness.
+They are not yet enforced as CI thresholds.
+
+| Package | Minimum target |
+| ------- | -------------- |
+| `attr` | 95% |
+| `errx` | 95% |
+| `internal/dedup` | 100% |
+| `logx` | 90% |
+| Total library | 90% |
+
+Coverage targets supplement functional acceptance criteria.
+Tests must exercise production implementations rather than duplicate
+production logic.
+
+### Functional Contracts
+
+Release acceptance requires validation of:
+
+- Public logger factory and actual sink output.
+- Independent sink level filtering.
+- Handler dispatch, error isolation, and record ownership.
+- Standard `slog.Handler` semantics using `testing/slogtest`.
+- Concurrent logging and resource cleanup.
+- File initialization, flushing, closing, rotation, and retention.
+- Explicit cleanup idempotency and post-cleanup behavior.
+- Context logger fallback and lifecycle preservation.
+- Standard Go error inspection and error tree composition.
+- Structured error rendering and attribute precedence.
+- Defensive slice ownership and reserved field handling.
+- Stack capture, rendering, and sensitive information boundaries.
+
+### Security and Platform Acceptance
+
+- No known reachable vulnerabilities without explicitly approved
+  risk assessment.
+- No undocumented vulnerability suppressions.
+- No unintended credential or sensitive payload logging.
+- No unbounded background activity or resource consumption.
+- Successful native Linux, Windows, and macOS validation.
+- Successful race-enabled regression tests.
+- Successful complete repository quality gate.
+
+## Remediation Roadmap
+
+| Milestone | Scope |
+| --------- | ----- |
+| GLX-05 | Architecture, API contracts, handlers, and structured errors |
+| GLX-06 | File sinks, rotation, retention, and lifecycle |
+| GLX-07 | Optional OpenTelemetry correlation |
+| GLX-08 | Performance, resource efficiency, and security hardening |
+| GLX-09 | Release readiness |
+| GLX-10 | hyperv-connect integration |
+
+Finding IDs should be referenced in regression tests or commit descriptions
+where useful. A finding is resolved only after its intended contract has
+been implemented and validated.
+
+## Outstanding Validation
+
+- Native Windows and macOS execution.
+- GitHub Actions execution and platform matrix.
+- Separate example module validation.
+- Explicit logger initialization and cleanup failure tests.
+- Concurrent sink lifecycle tests.
+- Forced HTTP example shutdown with active handlers.
+- Reproducible performance benchmarks.
+
+The baseline must be reassessed before release and after material
+architecture, dependency, or toolchain changes.

@@ -62,6 +62,10 @@ infrastructure.
 - Avoid external services and uncontrolled timing dependencies in tests.
 - Validate performance claims with reproducible benchmarks.
 - Do not weaken tests to make failing implementations pass.
+- Use [QUALITY.md](QUALITY.md) as the reference for known findings,
+  coverage targets, and release acceptance criteria.
+- Update the quality baseline when findings are resolved or new
+  material risks are identified.
 
 ## Documentation
 

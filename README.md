@@ -409,3 +409,6 @@ dependency metadata, or flake inputs.
 
 See [AGENTS.md](AGENTS.md) for the repository's engineering standards
 and contribution workflow.
+
+See [QUALITY.md](QUALITY.md) for the quality and security baseline,
+known architectural findings, and release acceptance criteria.
