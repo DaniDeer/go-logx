@@ -289,7 +289,7 @@ func TestRenderContext_ReservedKeys(t *testing.T) {
 	)
 
 	context := selectTestRenderContext(root)
-	filtered := renderUserAttrs(context.attrs)
+	filtered := appendRenderUserAttrs(nil, context.attrs)
 
 	assertAttrs(
 		t,
@@ -317,7 +317,7 @@ func TestRenderContext_ReservedKeyFilteringOwnership(t *testing.T) {
 		slog.String("component", "original"),
 	}
 
-	filtered := renderUserAttrs(original)
+	filtered := appendRenderUserAttrs(nil, original)
 
 	if len(filtered) != 1 {
 		t.Fatal("unexpected filtered attribute count")
@@ -328,4 +328,68 @@ func TestRenderContext_ReservedKeyFilteringOwnership(t *testing.T) {
 	if original[1].Value.String() != "original" {
 		t.Fatal("filtering modified original attributes")
 	}
+}
+
+func TestAppendRenderUserAttrs_PreservesDestination(t *testing.T) {
+	dst := make([]slog.Attr, 0, 4)
+	dst = append(dst, slog.String("message", "failure"))
+
+	source := []slog.Attr{
+		slog.String("message", "reserved"),
+		slog.String("component", "worker"),
+		slog.String("cause", "reserved"),
+		slog.Int("attempt", 2),
+	}
+
+	got := appendRenderUserAttrs(dst, source)
+
+	want := []slog.Attr{
+		slog.String("message", "failure"),
+		slog.String("component", "worker"),
+		slog.Int("attempt", 2),
+	}
+
+	assertAttrs(t, got, want)
+
+	got[1] = slog.String("component", "modified")
+
+	if !source[1].Equal(slog.String("component", "worker")) {
+		t.Fatal("appending attributes modified the source slice")
+	}
+}
+
+func TestAppendRenderUserAttrs_AllReserved(t *testing.T) {
+	source := []slog.Attr{
+		slog.String("message", "reserved"),
+		slog.String("cause", "reserved"),
+		slog.String("stack_trace", "reserved"),
+		slog.String("stack_status", "reserved"),
+		slog.String("_errx", "reserved"),
+	}
+
+	if got := appendRenderUserAttrs(nil, source); got != nil {
+		t.Fatalf("expected nil attributes, got %v", got)
+	}
+
+	dst := []slog.Attr{
+		slog.String("message", "failure"),
+	}
+
+	got := appendRenderUserAttrs(dst, source)
+
+	assertAttrs(t, got, dst)
+}
+
+func TestAppendRenderUserAttrs_EmptySource(t *testing.T) {
+	if got := appendRenderUserAttrs(nil, nil); got != nil {
+		t.Fatalf("expected nil attributes, got %v", got)
+	}
+
+	dst := []slog.Attr{
+		slog.String("message", "failure"),
+	}
+
+	got := appendRenderUserAttrs(dst, nil)
+
+	assertAttrs(t, got, dst)
 }

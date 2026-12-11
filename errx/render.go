@@ -87,14 +87,24 @@ func renderNodeValue(
 		return slog.StringValue(diagnostic.message)
 	}
 
-	attrs := []slog.Attr{
-		slog.String("message", diagnostic.message),
+	capacity := 1 + len(context.attrs)
+
+	if includeStack && context.stack.present {
+		capacity++
 	}
+
+	if cause != noRenderNode {
+		capacity++
+	}
+
+	attrs := make([]slog.Attr, 0, capacity)
 
 	attrs = append(
 		attrs,
-		renderUserAttrs(context.attrs)...,
+		slog.String("message", diagnostic.message),
 	)
+
+	attrs = appendRenderUserAttrs(attrs, context.attrs)
 
 	if includeStack {
 		attrs = appendRenderStack(attrs, context.stack)
@@ -168,11 +178,18 @@ func renderMultiNode(
 			index,
 		)
 
-		if userAttrs := renderUserAttrs(context.attrs); len(userAttrs) > 0 {
-			attrs = append(attrs, slog.Attr{
-				Key:   "attrs",
-				Value: slog.GroupValue(userAttrs...),
-			})
+		if len(context.attrs) > 0 {
+			userAttrs := appendRenderUserAttrs(
+				make([]slog.Attr, 0, len(context.attrs)),
+				context.attrs,
+			)
+
+			if len(userAttrs) > 0 {
+				attrs = append(attrs, slog.Attr{
+					Key:   "attrs",
+					Value: slog.GroupValue(userAttrs...),
+				})
+			}
 		}
 
 		attrs = appendRenderStack(attrs, context.stack)

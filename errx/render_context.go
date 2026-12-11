@@ -73,21 +73,22 @@ func isReservedRenderKey(key string) bool {
 	}
 }
 
-// renderUserAttrs excludes reserved diagnostic keys from the
-// rendered error group without modifying the original attrs.
+// appendRenderUserAttrs appends non-reserved attributes to dst
+// without modifying the source attrs.
 //
 // Named user groups remain opaque. Reserved names inside
 // those groups are not reserved at the error-group level.
 //
 // Unnamed groups have already been merged by attr.Merge.
-func renderUserAttrs(attrs []slog.Attr) []slog.Attr {
-	var filtered []slog.Attr
-
+func appendRenderUserAttrs(
+	dst []slog.Attr,
+	attrs []slog.Attr,
+) []slog.Attr {
 	for _, a := range attrs {
 		if !isReservedRenderKey(a.Key) {
-			filtered = append(filtered, a)
+			dst = append(dst, a)
 		}
 	}
 
-	return filtered
+	return dst
 }

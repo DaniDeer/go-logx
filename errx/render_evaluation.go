@@ -230,6 +230,11 @@ func (e *renderEvaluation) captureAttrGroup(
 ) []slog.Attr {
 	var captured []slog.Attr
 
+	capacity := min(len(attrs), *local, *remaining)
+	if capacity > 0 {
+		captured = make([]slog.Attr, 0, capacity)
+	}
+
 	for _, a := range attrs {
 		if *local == 0 || *remaining == 0 {
 			e.attrLimited = true
