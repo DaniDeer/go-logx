@@ -1082,3 +1082,45 @@ security findings require separate acceptance.
 The canonical local Nix flake checks passed for the consolidated
 implementation. Native hosted acceptance of this revision remains
 pending.
+
+### GLX-05.9 - Integrated Architecture Acceptance
+
+Local architecture acceptance completed on 2026-12-11.
+
+The GLX-05 architecture review, component remediation, structured
+error implementation, public API integration, and consumer example
+consolidation are complete within their defined scope.
+
+Acceptance evidence includes:
+
+- Component-level behavioral and ownership contracts.
+- Standard slog handler conformance and concurrent dispatch.
+- Bounded branch-aware error rendering and external stack integration.
+- Reproducible performance assessment and diagnostic equivalence checks.
+- Public API component integration and functional example acceptance.
+- Cooperative HTTP handler lifecycle and graceful logger cleanup.
+- Successful canonical local quality checks.
+
+Hosted acceptance of revision `dcdec7d` covered the completed
+GLX-05.7 implementation on Linux AMD64, Linux ARM64, macOS ARM64,
+and Windows AMD64.
+
+The subsequent GLX-05.8 implementation is locally accepted.
+Hosted acceptance of the final GLX-05 checkpoint remains pending.
+
+#### Remaining Work Allocation
+
+| Milestone | Remaining contracts and validation |
+| --------- | ---------------------------------- |
+| GLX-06 | Logger initialization, cleanup semantics, concurrent sink lifecycle, file sink integration |
+| GLX-07 | Optional trace and span correlation |
+| GLX-08 | Stack privacy, capture policy, resource efficiency, security reassessment |
+| GLX-09 | Coverage threshold enforcement and complete release acceptance |
+
+Outstanding findings remain open until their intended contracts
+have been implemented and validated.
+
+No additional remediation of the existing file sink implementation
+is planned before GLX-06 unless a newly identified finding requires it.
+
+Local GLX-05 acceptance does not constitute overall release acceptance.

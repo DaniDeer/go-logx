@@ -613,13 +613,13 @@ defined resource limits and lifecycle behavior.
 
 The following details require explicit decisions during implementation.
 
-| Area | Decision |
-| ---- | -------- |
-| Stack traces | Optional path sanitization and configurable capture policy |
-| Logger factory | Empty sink configuration and initialization failure handling |
-| Cleanup | Error persistence and behavior after closure |
-| File sinks | Buffering, rotation, retention, and durability |
-| Telemetry | Optional trace and span correlation |
+| Area | Decision | Target milestone |
+| ---- | -------- | ---------------- |
+| Stack traces | Optional path sanitization and configurable capture policy | GLX-08 |
+| Logger factory | Empty sink configuration and initialization failure handling | GLX-06 |
+| Cleanup | Error persistence, idempotency, and behavior after closure | GLX-06 |
+| File sinks | Buffering, rotation, retention, durability, and concurrent lifecycle | GLX-06 |
+| Telemetry | Optional trace and span correlation | GLX-07 |
 
 Do not treat these open decisions as established API guarantees.
 
