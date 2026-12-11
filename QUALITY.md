@@ -520,3 +520,31 @@ Native cross-platform acceptance remains pending.
 
 The outstanding GLX-06 file sink integration and deferred LF-01
 acceptance tests remain release blockers.
+
+### GLX-05.5 Context Handling
+
+Local implementation and focused acceptance completed on 2026-12-11.
+
+| Finding | Status | Resolution |
+| ------- | ------ | ---------- |
+| CT-01 | Resolved | Nil logger detection and standard default fallback. |
+| CT-02 | Resolved | Dynamic default logger semantics documented and tested. |
+| CT-03 | Resolved | Context lifecycle preservation and ownership contracts. |
+
+#### Behavioral Validation
+
+- Both previously failing nil logger acceptance tests passed.
+- Parent logger shadowing and preservation were validated.
+- Context cancellation, deadlines, and unrelated values were preserved.
+- Stored loggers remained independent of global default logger changes.
+- The current standard default logger was returned for missing or
+  nil stored loggers.
+- Context operations did not modify the global default logger.
+- Seven new context tests passed 100 race-enabled repetitions,
+  totaling 700 successful test executions.
+- No new dependencies or public API signature changes were introduced.
+
+Context propagation does not own logger resources.
+Resource lifecycle acceptance remains part of GLX-06.
+
+Native cross-platform acceptance remains pending.

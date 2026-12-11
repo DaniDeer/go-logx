@@ -248,10 +248,20 @@ Child handlers remain responsible for their own concurrency safety.
 
 Context-based logger propagation is optional.
 
-FromContext falls back to the standard default logger when no
-usable logger is present.
+WithLogger derives a context containing the supplied logger while
+preserving cancellation, deadlines, and unrelated context values.
+
+FromContext returns the stored non-nil logger or falls back to the
+current standard slog default logger.
+
+A stored nil logger shadows an earlier logger and causes the
+default fallback. Parent contexts remain unchanged.
+
+Both functions require a non-nil context.
 
 The library must not modify the global default logger implicitly.
+Context propagation does not acquire ownership of logger resources
+or extend their lifecycle.
 
 ### Resource Lifecycle
 
