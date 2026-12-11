@@ -270,7 +270,6 @@ been implemented and validated.
 
 - Explicit logger initialization and cleanup failure tests.
 - Concurrent sink lifecycle tests.
-- Forced HTTP example shutdown with active handlers.
 - File sink integration and lifecycle acceptance.
 - Stack path privacy and optional sanitization policy.
 - Reassessment of known module-level vulnerabilities before release.
@@ -1004,3 +1003,82 @@ The local structured error implementation and performance targets
 are accepted for the measured scope.
 
 This checkpoint does not constitute overall release acceptance.
+
+### GLX-05.8 - Component Integration and Consumer Experience
+
+Local acceptance completed on 2026-12-11.
+
+#### Example Portfolio
+
+The executable example portfolio was consolidated from ten to seven
+examples, reducing its combined source, test, documentation, and
+module metadata footprint from 2,729 to 1,483 lines (45.7%).
+
+| Example | Validated usage pattern |
+| ------- | ----------------------- |
+| `basic` | Logger configuration, output formats, file output, cleanup |
+| `attributes` | Groups, merging, precedence, error context extraction |
+| `build-info` | Default attributes and linker-injected build metadata |
+| `context-logger` | Scoped logger propagation and context isolation |
+| `multi-error` | Independent error branches and shared operation context |
+| `pkg-errors` | External stack normalization and origin preservation |
+| `http-service` | Request correlation, diagnostics, and service lifecycle |
+
+All 173 recorded functional example assertions passed.
+
+The functional checks were executed during development. They are
+acceptance evidence, not a separately versioned automated test suite.
+
+Redundant examples and obsolete usage patterns were removed.
+No production library APIs, dependencies, or toolchain pins changed.
+
+#### Public API Component Integration
+
+Three permanent external-package tests were added in
+`logx/component_integration_test.go`.
+
+| Test | Contract |
+| ---- | -------- |
+| Factory | Logger configuration, enrichment, context, attributes, errors, and file output |
+| MultiHandler | Consistent structured error trees across text and JSON handlers |
+| Concurrent | Independent logger scopes and shared immutable error trees |
+
+The focused integration suite passed ten race-enabled repetitions.
+The concurrent scenario verified 2,560 JSON records across two
+independent handlers over those repetitions.
+
+The complete logx regression suite passed three race-enabled
+repetitions. Focused linting reported zero issues.
+
+#### HTTP Lifecycle Acceptance
+
+The consolidated HTTP example validates:
+
+- Graceful shutdown with admitted active handlers.
+- Forced connection closure and cooperative request cancellation.
+- Handler completion before shutdown returns.
+- Rejection of new handler work after shutdown begins.
+- Safe public error responses and credential exclusion from logs.
+- Request correlation and independent console/file level filtering.
+- Complete delivery of expected file records after graceful cleanup.
+
+The focused active-handler lifecycle suite passed ten race-enabled
+repetitions. The complete HTTP regression suite passed three
+race-enabled repetitions.
+
+The previous forced-shutdown validation finding is resolved for
+the cooperative, non-streaming handlers demonstrated by this example.
+
+#### Acceptance Boundaries
+
+Waiting for non-cooperative HTTP handlers is not independently
+time-bounded. Forced process termination and arbitrary streaming
+or upgraded connections are outside the demonstrated guarantees.
+
+Concurrent sink closure, logger initialization and cleanup failure
+contracts, file durability, stack path privacy, and remaining
+security findings require separate acceptance.
+
+The canonical local Nix flake checks passed for the consolidated
+implementation. Native hosted acceptance of this revision remains
+pending.

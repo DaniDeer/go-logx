@@ -479,15 +479,12 @@ func (s *UserService) Warmup() {
 
 ## Examples
 
-- [`examples/basic`](examples/basic/main.go) — `logx.New` with console + file output and `errx.Wrap`
-- [`examples/http-service`](examples/http-service/) — HTTP server with request-ID middleware, context logger propagation, and structured error handling per request
-- [`examples/http-service-logctx`](examples/http-service-logctx/) — HTTP server using a mutable `LogContext` in `r.Context()`: middlewares and handlers enrich it; the logging middleware emits one consolidated log line per request
+- [`examples/basic`](examples/basic/main.go) — logger initialization, text or JSON console output, optional file output, and structured errors
+- [`examples/http-service`](examples/http-service/) — request correlation, context logger enrichment, structured errors, safe HTTP responses, and service lifecycle
 - [`examples/pkg-errors`](examples/pkg-errors/main.go) — integrating `pkg/errors` with `errx` (standalone module)
-- [`examples/attr-group`](examples/attr-group/main.go) — `attr.Group` for nested attribute grouping (`request.*`, `db.*`)
-- [`examples/console-json`](examples/console-json/main.go) — text vs. JSON console output side-by-side (`ConsoleJSON: false` vs `ConsoleJSON: true`)
+- [`examples/attributes`](examples/attributes/main.go) — attribute construction, named groups, merging, and error context extraction
 - [`examples/context-logger`](examples/context-logger/main.go) — `logx.WithLogger` / `logx.FromContext` through a call chain without threading a logger argument
-- [`examples/errx-attrs`](examples/errx-attrs/main.go) — `errx.Attrs(err)` + `attr.Args` + `attr.Merge` for building custom error-reporting pipelines
-- [`examples/multi-error`](examples/multi-error/main.go) — `errx.Join` for batch processing and multi-field validation (one log event per operation)
+- [`examples/multi-error`](examples/multi-error/main.go) — aggregate independent batch failures with shared context and one structured log event
 - [`examples/build-info`](examples/build-info/main.go) — `Config.DefaultAttrs` + `Config.Build` for stamping every log line with service identity and build metadata
 
 ## Development and Validation

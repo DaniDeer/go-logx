@@ -1,162 +1,97 @@
-# http-service example
+# HTTP service example
 
-A minimal HTTP service demonstrating how to wire `go-logx` into a real service: two middleware layers that progressively enrich a structured logger, a service type that uses the context logger, and request/response telemetry captured without polluting handler code.
+A loopback-only HTTP service demonstrating context-aware logging,
+structured errors, request correlation, and logger resource ownership.
 
-## Files
+## Run
 
-| File | Role |
-| --- | --- |
-| `main.go` | Entry point — logger init, graceful shutdown |
-| `server.go` | HTTP server, middleware chain wiring, route registration |
-| `requestid_middleware.go` | `requestIDMiddleware`, `requestIDFrom` helper |
-| `logging_middleware.go` | `reqLoggerMiddleware`, spy wrappers |
-| `auth_middleware.go` | `authMiddleware`, Demo authentication |
-| `handlers.go` | `UserService` (dual-logger pattern), request handler, validation |
-
-## Middleware chain
-
-```text
-Incoming request
-      │
-      ▼
-requestIDMiddleware          reads X-Request-ID header; generates UUID if absent
-      │                      stores ID in r.Context(); echoes ID in response header
-      ▼
-reqLoggerMiddleware          adds: request_id, method, path, remote_addr
-      │                      logs: "request started"
-      ▼
-authMiddleware               adds: user_id  (returns 401 if token is missing or invalid)
-      │
-      ▼
-handler / UserService        reads: logx.FromContext(ctx)
-                             all fields present automatically
-      │
-      ▼ (after handler returns)
-reqLoggerMiddleware          logs: "request completed" with duration,
-                             request_body_bytes, response_status, response_body_bytes
-```
-
-Each middleware layer enriches the logger stored in `r.Context()` — no layer needs to know about the others.
-
-The `requestIDMiddleware` runs first — it stores the request ID in `r.Context()` because the ID is generated before the logger exists. `reqLoggerMiddleware` reads it via `requestIDFrom(r.Context())` and includes it in the enriched logger.
-
-## Key principles
-
-### 1. Request context pattern
-
-Store the enriched logger in the request context using `logx.WithLogger`
-and propagate it through `r.WithContext()`:
-
-```go
-ctx := logx.WithLogger(r.Context(), reqLogger)
-next.ServeHTTP(sw, r.WithContext(ctx))
-```
-
-Handlers retrieve the logger directly from the request context:
-
-```go
-logger := logx.FromContext(r.Context())
-```
-
-This preserves cancellation, deadlines, and existing context values
-without requiring a custom ResponseWriter context.
-
-### 2. Composable middleware enrichment
-
-Each middleware reads the current logger, adds its own fields, and writes an updated logger back to the context. Layers compose without coupling — `authMiddleware` doesn't need to know what `reqLoggerMiddleware` added:
-
-```go
-// authMiddleware — reads whatever is in context, adds user_id on top
-logger := logx.FromContext(ctx)
-authedCtx := logx.WithLogger(ctx, logger.With(slog.String("user_id", "demo-user")))
-```
-
-### 3. Service logger propagation
-
-`UserService` has two loggers in play:
-
-- **`s.logger`** (injected at construction, enriched with `component=user_service`) — for lifecycle events that run outside any request: startup, warmup, background jobs.
-- **`logx.FromContext(ctx)`** — for request-scoped methods. Returns the fully-enriched request logger when called from a handler; falls back to `slog.Default()` when called from a background goroutine or test. No branching needed.
-
-```go
-func (s *UserService) FetchUsers(ctx context.Context) ([]User, error) {
-    logger := logx.FromContext(ctx) // request logger in handlers, slog.Default() elsewhere
-    logger.Debug("querying database")
-    // ...
-}
-```
-
-### 4. Spy wrappers for telemetry
-
-`http.ResponseWriter` and `io.ReadCloser` don't expose bytes-written or status code after the fact. The spy wrappers intercept `Write` and `WriteHeader` to capture these values without any changes to handler code:
-
-```go
-sr := &spyReadCloser{ReadCloser: r.Body}
-r.Body = sr
-sw := &spyResponseWriter{ResponseWriter: w}
-// ... call handler ...
-logger.Info("request completed",
-    slog.Int("request_body_bytes", sr.bytesRead),
-    slog.Int("response_status", sw.statusCode),
-    slog.Int("response_body_bytes", sw.bytesWritten),
-)
-```
-
-## How to run
-
-The server listens on `127.0.0.1` only. Authentication uses the public
-demo token `demo-token`, mapped to the separate identity `demo-user`.
-This demonstrates logging behavior, not production authentication.
-Authorization tokens are never intentionally included in log output.
+From the repository root:
 
 ```bash
 go run ./examples/http-service/
 ```
 
+Use JSON console output and an additional JSON file sink:
+
+```bash
+go run ./examples/http-service/ -json -file service.log
+```
+
+The console includes debug events. The optional file sink records
+events at info level and above.
+
+## Requests
+
 In another terminal:
 
 ```bash
-# Authenticated request
-curl -H "Authorization: Bearer demo-token" http://localhost:8080/users
+# Successful request: HTTP 200
+curl -i -H "Authorization: Bearer demo-token" \
+    http://127.0.0.1:8080/users
 
-# Missing token → 401
-curl http://localhost:8080/users
+# Simulated service failure: HTTP 500
+curl -i -H "Authorization: Bearer demo-token" \
+    'http://127.0.0.1:8080/users?fail=true'
+
+# Missing credential: HTTP 401
+curl -i http://127.0.0.1:8080/users
 ```
 
-## Sample output
+Use `-port` to select a different listening port.
 
-Successful request (annotated):
+Authentication and the explicit failure trigger are demonstration-only
+features, not production authentication or application logic.
 
-```text
-# reqLoggerMiddleware — request starts
-time=... level=INFO  msg="request started"
-    request_id=3f2a...  method=GET  path=/users  remote_addr=127.0.0.1:54321
+## Logging patterns
 
-# authMiddleware — user identified (user_id added to all subsequent logs)
-# handler — UserService.FetchUsers
-time=... level=DEBUG msg="querying database"
-    request_id=3f2a...  method=GET  path=/users  remote_addr=...  user_id=demo-user
+- Configure application-wide attributes through `logx.Config`.
+- Generate a local request ID and return it in `X-Request-ID`.
+- Store a request-scoped logger using `logx.WithLogger`.
+- Derive additional loggers with scoped identity or component attributes.
+- Retrieve the current logger through `logx.FromContext`.
+- Return errors from service operations and log them at the responsible
+  application boundary.
+- Emit a completion event containing request ID, method, status, and duration.
 
-time=... level=DEBUG msg="database query completed"
-    request_id=3f2a...  ...  user_id=demo-user
+Logger derivation does not modify the parent logger. Attributes added by
+inner middleware do not automatically propagate back to outer middleware.
 
-time=... level=INFO  msg="users fetched successfully"
-    request_id=3f2a...  ...  user_id=demo-user  user_count=2
+## Diagnostic safety
 
-# reqLoggerMiddleware — request completes
-time=... level=INFO  msg="request completed"
-    request_id=3f2a...  method=GET  path=/users  remote_addr=...
-    duration=151ms  request_body_bytes=0  response_status=500  response_body_bytes=22
+Credentials are not included in log records. The demo identity is
+separate from the supplied credential.
+
+Incoming request IDs are not trusted or propagated. A local ID is
+generated for each request.
+
+Internal service failures are logged as structured errors while clients
+receive a generic error response.
+
+These are explicit application-level choices, not automatic sanitization
+guarantees provided by the logging library.
+
+## Resource ownership
+
+The application owns the logger and its cleanup function.
+
+Shutdown stops admitting new handlers, attempts graceful HTTP shutdown,
+and closes active connections if graceful shutdown fails.
+
+Admitted handlers must finish before logger resources are released.
+Cleanup failures produce a non-zero process exit status.
+
+Handlers must cooperate with cancellation. Waiting for active handlers
+is not independently time-bounded.
+
+The response status wrapper is intended for ordinary non-streaming
+handlers, not arbitrary streaming or upgraded HTTP connections.
+
+## Validation
+
+```bash
+go test -race -count=3 ./examples/http-service/
 ```
 
-Rejected request (missing token):
-
-```text
-time=... level=WARN  msg="request rejected: missing or invalid authorization"
-    request_id=9c1b...  method=GET  path=/users  remote_addr=127.0.0.1:54322
-
-time=... level=INFO  msg="request completed"
-    request_id=9c1b...  duration=0s  response_status=401  response_body_bytes=13
-```
-
-Note that even the rejection log carries `request_id`, `method`, and `path` — because `authMiddleware` runs inside `reqLoggerMiddleware` and inherits its enriched logger.
+Regression tests cover authentication logging, response status handling,
+startup failures, shutdown, active handler completion, and rejection
+of new handlers after shutdown begins.

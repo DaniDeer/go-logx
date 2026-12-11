@@ -2,106 +2,74 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/DaniDeer/go-logx/errx"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
-// UserService handles user-related operations.
-//
-// logger is reserved for lifecycle events (startup, background jobs, health probes)
-// that run outside any request context. Request-scoped methods use logx.FromContext(ctx)
-// instead, which carries request_id, user_id, and any other fields added by the middleware
-// chain — and falls back to slog.Default() when called outside a request.
-type UserService struct {
-	logger *slog.Logger
-}
+// FetchUsers demonstrates a service operation that inherits the
+// request logger and returns failures to its caller.
+func fetchUsers(ctx context.Context) ([]User, error) {
+	logger := logx.FromContext(ctx).With(
+		slog.String("component", "user_service"),
+	)
 
-func NewUserService(logger *slog.Logger) *UserService {
-	return &UserService{
-		logger: logger.With(slog.String("component", "user_service")),
+	logger.DebugContext(ctx, "fetching users")
+
+	if err := ctx.Err(); err != nil {
+		return nil, errx.Wrap(err, "fetch users canceled")
 	}
-}
-
-// FetchUsers retrieves all users.
-//
-// logx.FromContext(ctx) gives the fully-enriched request logger when called from a handler.
-// Outside a request context (background jobs, tests) it falls back to slog.Default().
-// This means the method never needs to branch on "is there a request?" — the context handles it.
-func (s *UserService) FetchUsers(ctx context.Context) ([]User, error) {
-	logger := logx.FromContext(ctx)
-
-	logger.Debug("querying database")
-
-	time.Sleep(150 * time.Millisecond)
-
-	logger.Debug("database query completed")
 
 	return []User{
-		{ID: "u-100", Email: "alice@example.com"},
-		{ID: "u-200", Email: "invalid-email"},
+		{ID: "demo-user"},
 	}, nil
 }
 
-func (s *server) handleUsers(w http.ResponseWriter, r *http.Request) {
-
+func handleUsers(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-
 	logger := logx.FromContext(ctx)
 
-	users, err := s.userService.FetchUsers(ctx)
-	if err != nil {
-		err = errx.Wrap(err, "failed to fetch users", "component", "user_service")
-		logger.Error("request failed", slog.Any("error", err))
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+	// Explicit failure mode for demonstrating structured diagnostics.
+	if r.URL.Query().Get("fail") == "true" {
+		err := errx.Wrap(
+			errx.New("storage unavailable",
+				"component", "storage",
+				"retryable", true,
+			),
+			"fetch users failed",
+		)
+
+		logger.ErrorContext(ctx, "request failed",
+			slog.Any("error", err),
+		)
+
+		// Internal diagnostic details must not reach the client.
+		http.Error(w, "internal server error",
+			http.StatusInternalServerError,
+		)
 		return
 	}
 
-	logger.Info("users fetched successfully", slog.Int("user_count", len(users)))
-
-	// validateUser does not log — it returns structured errors for the caller to log
-	// with the full request context.
-	for _, user := range users {
-		if err := validateUser(user); err != nil {
-			err = errx.With(
-				fmt.Errorf("user validation failed: %w", err),
-				"user_id", user.ID,
-				"user_email", user.Email,
-			)
-			logger.Error("request failed", slog.Any("error", err))
-			http.Error(w, "internal server error", http.StatusInternalServerError)
-			return
-		}
-	}
-
-	logger.Info("all users validated successfully")
-
-	_, err = w.Write([]byte("ok\n"))
+	users, err := fetchUsers(ctx)
 	if err != nil {
-		logger.Error("failed to write response", slog.Any("error", err))
-	}
-}
-
-// validateUser checks if the user's email is valid.
-// Returns a structured error for the caller to wrap and log with request context.
-func validateUser(user User) error {
-
-	if user.Email == "" {
-		return errx.New("email is empty", "validation", "email_required")
+		logger.ErrorContext(ctx, "request failed",
+			slog.Any("error", err),
+		)
+		http.Error(w, "internal server error",
+			http.StatusInternalServerError,
+		)
+		return
 	}
 
-	if user.Email == "invalid-email" {
-		return errx.With(
-			errors.New("invalid email format"),
-			"validation", "email_format",
-			"email", user.Email,
+	logger.DebugContext(ctx, "users fetched",
+		slog.Int("user_count", len(users)),
+	)
+
+	if _, err := w.Write([]byte("ok\n")); err != nil {
+		logger.ErrorContext(ctx, "write response failed",
+			slog.Any("error", err),
 		)
 	}
-
-	return nil
 }

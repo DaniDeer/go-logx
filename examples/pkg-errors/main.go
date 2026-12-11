@@ -1,12 +1,14 @@
-// Package main demonstrates errx integration with pkg/errors.
+// Package main demonstrates integration with github.com/pkg/errors.
 //
-// When an error from pkg/errors (or any library that implements StackTrace())
-// is passed to errx.Wrap or errx.With, errx detects the existing stack via
-// reflection and skips capturing a new one. This prevents redundant stack
-// captures when integrating with codebases already using pkg/errors.
+// errx recognizes and normalizes compatible external stack traces,
+// including the stack representation used by pkg/errors.
+//
+// The presence of a StackTrace method alone does not guarantee
+// that its returned representation can be normalized.
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -15,36 +17,43 @@ import (
 	pkgerrors "github.com/pkg/errors"
 )
 
-func queryDB() error {
-	// Simulates a pkg/errors-style error from a library or legacy codebase.
-	return pkgerrors.New("connection refused")
-}
-
-func fetchUser(id string) error {
-	err := queryDB()
-	if err != nil {
-		// pkg/errors already captured a stack in queryDB.
-		// errx.Wrap detects it via StackTrace() and skips a redundant capture.
-		return errx.Wrap(err, "failed to fetch user", "user_id", id)
-	}
-	return nil
-}
-
 func main() {
+	os.Exit(execute())
+}
+
+func execute() (status int) {
 	logger, cleanup, err := logx.New(logx.Config{
-		Console: true,
+		Console:     true,
+		ConsoleJSON: true,
 	})
 	if err != nil {
-		slog.Error("failed to create logger", "error", err)
-		os.Exit(1)
+		fmt.Fprintf(os.Stderr, "initialize logger: %v\n", err)
+		return 1
 	}
+
 	defer func() {
 		if err := cleanup(); err != nil {
-			slog.Error("failed to clean up logger", "error", err)
+			fmt.Fprintf(os.Stderr, "clean up logger: %v\n", err)
+			status = 1
 		}
 	}()
 
-	if err := fetchUser("u-42"); err != nil {
+	if err := fetchUser("user-42"); err != nil {
 		logger.Error("request failed", slog.Any("error", err))
 	}
+
+	return 0
+}
+
+func fetchUser(id string) error {
+	if err := queryDB(); err != nil {
+		// Enrich the external error without replacing its usable stack.
+		return errx.Wrap(err, "fetch user failed", "user_id", id)
+	}
+
+	return nil
+}
+
+func queryDB() error {
+	return pkgerrors.New("connection refused")
 }

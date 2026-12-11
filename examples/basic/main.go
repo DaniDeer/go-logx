@@ -1,16 +1,18 @@
+// Package main demonstrates logger configuration and structured errors.
+//
+// Run with -json for JSON console output and -file app.log
+// to additionally write JSON records to a file.
 package main
 
 import (
-	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
-	"os/signal"
-	"syscall"
 
-	errx "github.com/DaniDeer/go-logx/errx"
-	logx "github.com/DaniDeer/go-logx/logx"
+	"github.com/DaniDeer/go-logx/errx"
+	"github.com/DaniDeer/go-logx/logx"
 )
 
 func main() {
@@ -18,57 +20,41 @@ func main() {
 }
 
 func execute() (status int) {
-
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
+	jsonOutput := flag.Bool("json", false, "use JSON console output")
+	logFile := flag.String("file", "", "optional JSON log file")
+	flag.Parse()
 
 	logger, cleanup, err := logx.New(logx.Config{
 		Level:       slog.LevelDebug,
-		AddSource:   false,
 		Console:     true,
-		ConsoleJSON: false,
-		File:        "app.log",
+		ConsoleJSON: *jsonOutput,
+		File:        *logFile,
 		FileLevel:   slog.LevelInfo,
 	})
-
-	// A valid use case to bypass the logger is ofc when the logger itself fails to initialize.
-	// In that case, we print the error to stderr and exit with a non-zero status code.
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
+		fmt.Fprintf(os.Stderr, "initialize logger: %v\n", err)
 		return 1
 	}
 
-	// Report cleanup failures through the process exit status.
 	defer func() {
 		if err := cleanup(); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to clean up logger: %v\n", err)
+			fmt.Fprintf(os.Stderr, "clean up logger: %v\n", err)
 			status = 1
 		}
 	}()
 
-	return run(ctx, cancel, logger)
-}
+	logger.Info("application started")
+	logger.Debug("debug event")
 
-// Use dependency injection to pass the logger to the run function, which simulates handling a request and logging an error with structured attributes.
-func run(ctx context.Context, cancel context.CancelFunc, logger *slog.Logger) int {
-
-	err := errx.Wrap(
+	// Demonstrate a structured diagnostic error.
+	err = errx.Wrap(
 		errors.New("database timeout"),
 		"purchase failed",
 		"purchase_id", "p-123",
-		"user_id", "u-42",
 	)
 
-	logger.Error("request failed",
-		slog.Any("error", err),
-	)
-
-	if err != nil {
-		logger.Debug("handling error",
-			slog.Any("error", err),
-		)
-		return 1
-	}
+	logger.Error("example failure", slog.Any("error", err))
+	logger.Info("example completed")
 
 	return 0
 }
