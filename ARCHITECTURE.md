@@ -34,8 +34,8 @@ release acceptance criteria.
 
 ## Package Architecture
 
-The library consists of three public packages and one internal
-implementation package.
+The library consists of three public packages and five internal
+implementation packages.
 
 | Package | Responsibility |
 | ------- | -------------- |
@@ -43,12 +43,19 @@ implementation package.
 | errx | Structured error creation, enrichment, and representation |
 | logx | Logger construction, handler composition, and lifecycle |
 | internal/dedup | Internal attribute deduplication |
+| internal/console | Handler construction for borrowed output streams |
+| internal/filesink | Backend isolation and managed file lifecycle |
+| internal/lifecycle | Ownership registration and resource release |
+| internal/observation | Bounded runtime failure observation |
 
 The dependency direction is:
 
 - errx depends on attr.
 - attr depends on internal/dedup.
 - logx is independent of errx and attr.
+- logx composes console, filesink, lifecycle, and observation.
+- Those four internal components do not depend on one another.
+- Third-party file backend imports are confined to the backend adapter.
 - All public packages build on the Go standard library.
 - File rotation currently uses lumberjack.v2 as a transitional dependency.
 - The approved target architecture delegates file output, rotation, retention,
@@ -524,6 +531,9 @@ compatibility assessment and relevant regression tests.
 The logger factory returns a native slog.Logger, an explicit cleanup
 function, and an initialization error.
 
+NewWithDiagnostics additionally returns a read-only diagnostic
+handle. Both public factories use the same internal implementation.
+
 Configuration and resource acquisition failures must be reported
 to the caller.
 
@@ -595,7 +605,13 @@ Cleanup should:
 
 Caller-owned resources must not be closed implicitly.
 
-Post-cleanup logging behavior must be explicitly defined.
+Managed file output is permanently closed after cleanup.
+Subsequent writes return fs.ErrClosed without reopening the backend.
+Borrowed console output remains available.
+
+Cleanup reports bounded historical runtime delivery failures in
+addition to resource release failures. This is an intentional
+behavioral extension of the unchanged Cleanup signature.
 
 ## Operational Boundaries
 
@@ -609,6 +625,444 @@ and require explicit configuration.
 Managed file rotation and any future buffering workers must have
 defined resource limits and lifecycle behavior.
 
+## Internal File Sink Architecture
+
+GLX-06 introduces a dependency-independent internal file sink
+boundary before migrating the production backend.
+
+### Design Decisions
+
+| ID | Decision |
+| -- | -------- |
+| FS-D01 | Third-party file sink dependencies are isolated behind internal adapters. |
+| FS-D02 | The minimal backend contract composes io.Writer and io.Closer. |
+| FS-D03 | Backend acquisition is injectable per factory invocation without mutable globals. |
+| FS-D04 | Internal configuration is independent of third-party configuration types. |
+| FS-D05 | Each acquired sink has one responsible resource owner. |
+| FS-D06 | Writes and cleanup are synchronized at the managed sink boundary. |
+| FS-D07 | Cleanup is idempotent and preserves its final error result. |
+| FS-D08 | Test-only fakes provide deterministic fault injection. |
+| FS-D09 | Third-party backend types are excluded from the public API. |
+| FS-D10 | Maintenance and durability guarantees require explicit policy decisions. |
+
+### Component Responsibilities
+
+The public logger factory owns configuration translation, handler
+assembly, static enrichment, and application-level resource ownership.
+
+The internal file sink component owns backend acquisition, managed
+lifecycle, write synchronization, and cleanup error observation.
+
+Backend adapters translate configuration and implement the required
+write and close operations using the selected dependency.
+
+The existing Lumberjack integration remains the production backend
+until the go-filesink migration is accepted.
+
+Buffering is a backend implementation choice, not a mandatory layer
+of the dependency-independent managed sink.
+
+The managed sink does not duplicate rotation, retention, compression,
+archive recovery, or filesystem ownership logic.
+
+### Testability
+
+Backend acquisition must support instance-local injection.
+
+Test fakes remain in test code and provide deterministic acquisition,
+write, partial-write, and close failures.
+
+Channel barriers and synchronized test state establish controlled
+operation boundaries.
+
+Mutex-sensitive integrated lifecycle tests additionally use a
+bounded real-time observation window to detect premature cleanup.
+A caller reaching the invocation boundary does not prove that it
+has acquired or attempted to acquire a particular mutex.
+
+Such negative assertions are stress-test evidence, not deterministic
+proofs covering every possible scheduler interleaving.
+
+Do not use synctest.Wait to await mutex-blocked goroutines while
+their progress depends on the test releasing an active operation.
+
+No mocking framework or additional production dependency is required.
+
+### Lifecycle Targets
+
+The existing public New signature and Cleanup type are preserved.
+
+An empty configuration continues to produce a valid disabled logger.
+
+Acquisition failures must not return a partially initialized logger.
+Resources acquired before a failure must be released.
+
+Cleanup must attempt all owned resource releases, including closing
+a backend when buffered delivery fails.
+
+Multiple cleanup errors must remain inspectable through errors.Join.
+
+Concurrent cleanup calls must observe the same completed result.
+
+After closure, managed file sink writes must not reopen the backend.
+They return zero accepted bytes and fs.ErrClosed.
+
+Console output is independent of file sink ownership and remains
+available after file sink cleanup.
+
+### Integration Boundaries
+
+Lumberjack currently acquires its active file lazily. The adapter
+extraction does not attempt to emulate eager filesystem acquisition.
+
+Actual acquisition failure guarantees require validation with
+the replacement backend.
+
+The standard slog.Logger methods do not return handler errors to
+their callers. Factory-created handlers implement the explicit
+runtime failure observation contract described below.
+
+The go-filesink backend exposes explicit synchronous maintenance.
+Configuring a retention policy alone does not enforce that policy.
+Migration must define maintenance scheduling and failure handling
+without silently weakening existing consumer expectations.
+
+A successful cleanup does not by itself establish power-loss
+durability.
+
+The internal acquisition boundary, managed lifecycle, dependency
+isolation, and transitional adapter have passed local regression
+and concurrency acceptance.
+
+Actual replacement-backend acquisition, rotation, retention,
+compression, maintenance, and native platform acceptance remain
+part of the unfinished GLX-06 integration scope.
+
+## Internal Lifecycle Architecture
+
+GLX-06 establishes a shared internal lifecycle pattern for
+resource-owning logger components.
+
+The lifecycle package remains internal to go-logx. It introduces
+no external dependency or independently deployed infrastructure.
+
+### Lifecycle Design Decisions
+
+| ID | Decision |
+| -- | -------- |
+| LC-D01 | Owned and borrowed resources have explicit ownership boundaries. |
+| LC-D02 | Ownership transfers only after successful cleanup registration. |
+| LC-D03 | Owned resources are released in reverse acquisition order. |
+| LC-D04 | Cleanup attempts every registered release despite individual errors. |
+| LC-D05 | Cleanup errors are aggregated using errors.Join. |
+| LC-D06 | Each registered cleanup action is executed exactly once. |
+| LC-D07 | The completed cleanup result is retained for subsequent calls. |
+| LC-D08 | Registration and cleanup state transitions are concurrency-safe. |
+| LC-D09 | Failed initialization releases previously acquired resources. |
+| LC-D10 | Lifecycle management introduces no globals or background workers. |
+| LC-D11 | Cleanup callbacks execute outside the lifecycle manager mutex. |
+| LC-D12 | Cleanup callbacks must not recursively close the same manager. |
+
+### Component Boundaries
+
+The public logger factory translates configuration, assembles
+handlers, and registers cleanup actions for owned resources.
+
+The internal lifecycle manager coordinates resource release and
+initialization rollback. It is not involved in log record delivery.
+
+The internal console component uses borrowed writers.
+Process-owned standard streams must not be closed by logger cleanup.
+
+The internal file sink component owns backend-specific operations,
+write synchronization, and its terminal close state.
+
+The lifecycle manager does not replace component-specific
+synchronization or delivery contracts.
+
+Future network sinks and telemetry integrations can participate
+through explicit cleanup registration when implemented.
+
+No additional network sink is introduced by this architecture.
+
+### Ownership Transfer
+
+A successful component acquisition transfers ownership to its caller.
+
+Successful cleanup registration transfers release responsibility
+to the lifecycle manager.
+
+If registration fails, ownership remains with the registering caller.
+The caller must release the unregistered resource and preserve any
+resulting cleanup error.
+
+Each registration represents one independent cleanup responsibility.
+The manager does not infer resource identity or deduplicate callbacks.
+
+Nil cleanup callbacks are rejected. Borrowed resources do not require
+cleanup registration.
+
+### Lifecycle States
+
+The zero value of the lifecycle manager is open and ready for use.
+
+The open state accepts new cleanup registrations.
+
+The first close operation transitions the manager to closing and
+detaches its registered callbacks.
+
+Registration is rejected once closing has started.
+
+Callbacks execute in reverse registration order outside the manager
+mutex. Other close callers wait for completion of the same cleanup
+operation.
+
+After all callbacks return, the aggregated result is stored and
+the manager transitions permanently to closed.
+
+Repeated close operations return the stored result without invoking
+callbacks again.
+
+The manager must not be copied after first use.
+
+### Failure and Concurrency Boundaries
+
+Initialization failures retain their original error cause and
+aggregate errors encountered during rollback.
+
+Cleanup callbacks are required to return normally. Panic recovery
+is not part of the lifecycle manager contract.
+
+Callbacks must not close their own manager recursively or wait on
+another operation that depends on the same cleanup completing.
+
+The lifecycle manager introduces no implicit timeout or cancellation.
+A blocked cleanup callback can delay cleanup completion.
+
+Component-specific synchronization remains responsible for coordinating
+active operations with resource release.
+
+The lifecycle manager and its factory integration have passed
+local regression, failure-injection, and concurrent lifecycle
+acceptance. Native acceptance of the new revision remains pending.
+
+## Internal Observation Architecture
+
+GLX-06 establishes failure observation as a shared internal
+architecture pattern for logging components.
+
+The observation package remains internal to go-logx and independent
+of concrete output backends and resource lifecycle management.
+
+The standard slog.Logger methods do not return handler errors.
+Observation preserves diagnostic evidence of failed handler calls
+without requiring applications to replace normal logger usage with
+direct handler invocation.
+
+### Observation Design Decisions
+
+| ID | Decision |
+| -- | -------- |
+| OBS-D01 | Runtime error observation occurs at the handler boundary. |
+| OBS-D02 | Each observed output component has independent error state. |
+| OBS-D03 | Observation state is instance-local without global registries. |
+| OBS-D04 | Observation preserves the original handler error result. |
+| OBS-D05 | State retains an error count, first error, and last error. |
+| OBS-D06 | Error counters saturate instead of overflowing. |
+| OBS-D07 | State updates and diagnostic snapshots are concurrency-safe. |
+| OBS-D08 | Derived handlers share their originating observation state. |
+| OBS-D09 | Observation does not retry failed delivery operations. |
+| OBS-D10 | Observation does not recursively log its own failures. |
+| OBS-D11 | Observation introduces no implicit callbacks or workers. |
+| OBS-D12 | Applications can explicitly obtain diagnostic snapshots. |
+| OBS-D13 | Runtime delivery errors and resource cleanup errors remain distinguishable. |
+| OBS-D14 | The completed cleanup result is finalized once and remains unchanged. |
+| OBS-D15 | Subsequent diagnostic observations cannot alter completed cleanup results. |
+| OBS-D16 | Successful handler calls do not require an observation-state update or lock. |
+
+### Component Boundaries
+
+The observation component wraps existing slog handlers.
+
+It delegates filtering, record processing, attribute attachment,
+and group construction to the underlying handler.
+
+It records non-nil errors returned by handler calls and returns
+the original error to the caller.
+
+Observation does not change record content, delivery ordering,
+handler configuration, or backend ownership.
+
+The logger factory creates observation state for each configured
+output component and shares that state with diagnostic access.
+
+The MultiHandler remains responsible for dispatch and aggregation
+of errors returned by its child handlers.
+
+The lifecycle manager remains responsible for registered cleanup
+actions. It does not depend on the observation package.
+
+Concrete backends retain responsibility for their own delivery,
+buffering, rotation, maintenance, and resource release semantics.
+
+### Bounded Observation State
+
+An observation state retains:
+
+- A saturating unsigned 64-bit error count.
+- The first observed non-nil error.
+- The most recently observed non-nil error.
+
+A successful handler invocation does not clear historical errors.
+
+The counter describes failed observed handler invocations.
+It does not represent an exact count of lost records, lost bytes,
+or failed physical storage operations.
+
+The retained error references remain bounded independently of
+the number of observed failures.
+
+This is not an absolute memory bound on externally supplied
+error objects or the data they may reference.
+
+Concurrent observations are ordered by their state updates.
+First and last refer to observation order, not necessarily
+the start or completion order of underlying handler calls.
+
+Observation does not format error messages, resolve attributes,
+or invoke application callbacks while recording state.
+
+### Derived Handlers
+
+Handlers derived through WithAttrs or WithGroup preserve the
+underlying handler semantics and share the originating state.
+
+Independent logger factories create independent state.
+
+Observation does not provide additional synchronization for
+underlying handler operations beyond protecting its own state.
+
+The wrapped handler remains responsible for satisfying the
+concurrency requirements of the slog.Handler contract.
+
+### Diagnostic Access
+
+Applications can explicitly inspect per-component snapshots
+during normal operation and after resource cleanup.
+
+Snapshot retrieval does not reset counters or discard errors.
+
+Snapshots are value copies of observation state. Retained error
+objects are not recursively copied or made immutable.
+
+Applications must treat returned error objects as read-only.
+
+The existing New, Config, and Cleanup signatures are preserved.
+
+NewWithDiagnostics returns a Diagnostics handle exposing
+DiagnosticSnapshot and SinkDiagnostics values through Snapshot.
+
+Each component snapshot reports its original configuration state,
+a saturating error count, and first and last observed errors.
+
+The public API does not expose internal observation types.
+Enabled does not describe current health or resource lifecycle.
+
+Diagnostic access must not require global registries, implicit
+network services, or background telemetry exporters.
+
+### Cleanup Integration
+
+Runtime error evidence and resource release errors represent
+different failure phases.
+
+The logger factory coordinates cleanup of owned resources and
+captures runtime observation snapshots after resource release.
+
+The completed cleanup result aggregates relevant runtime
+errors and resource release errors while preserving their
+underlying error identities.
+
+The runtime contribution contains the first and last observed
+errors per component. Exactly one observation contributes its
+original error once. Repeated error identities are not deduplicated.
+
+Intermediate error identities are not retained.
+
+The factory uses sync.OnceValue to finalize the complete cleanup
+operation independently of the resource manager's own lifecycle.
+
+Runtime and resource cleanup errors carry separate phase labels.
+Native error wrapping and inspection are preserved.
+
+Recording state does not format error messages. Cleanup error
+wrapping and later error inspection may invoke external error
+methods. The aggregation contract is not a sandbox for those
+implementations or a bound on their execution time or memory use.
+
+The complete cleanup operation, including snapshot capture,
+is executed once. Concurrent cleanup callers wait for its
+completion and receive the stored result.
+
+Subsequent observations do not change the completed cleanup
+result.
+
+Diagnostics remain available after cleanup.
+
+Borrowed console writers are not closed by logger cleanup.
+Console delivery can continue while its writer remains valid.
+
+File writes after managed sink closure remain rejected with
+fs.ErrClosed. Such later failures may update diagnostic state
+but cannot retroactively modify a completed cleanup result.
+
+### Observation and Cleanup Boundary
+
+Cleanup captures a consistent snapshot of each observed state
+at its defined snapshot point.
+
+It does not establish a globally atomic snapshot across all
+components or wait for every concurrent logger invocation.
+
+A handler that completes or records its failure after snapshot
+capture may update live diagnostics without contributing to
+the already captured cleanup result.
+
+Applications requiring a final report of all attempted logging
+operations must stop and join their logging producers before
+calling cleanup.
+
+The observation component does not introduce global write
+barriers or additional shutdown coordination.
+
+### Failure Visibility and Limits
+
+Direct Handler.Handle callers continue to receive the original
+handler error.
+
+Normal slog.Logger calls do not return handler errors.
+Applications can inspect diagnostic snapshots during operation
+and check the final cleanup error.
+
+Buffered delivery may defer a physical write failure until a
+later write or cleanup operation.
+
+A successful handler invocation does not guarantee durable
+storage or successful asynchronous backend maintenance.
+
+Observation captures returned errors. It does not recover
+handler panics or guarantee completion of blocked handlers.
+
+No automatic error printing, retry loop, background worker,
+network listener, or external dependency is introduced.
+
+The observation component, public diagnostic API, and factory
+integration have passed local regression and concurrent lifecycle
+acceptance.
+
+Canonical quality gates and native hosted acceptance remain
+separate validation requirements.
+
 ## Open Design Decisions
 
 The following details require explicit decisions during implementation.
@@ -616,9 +1070,11 @@ The following details require explicit decisions during implementation.
 | Area | Decision | Target milestone |
 | ---- | -------- | ---------------- |
 | Stack traces | Optional path sanitization and configurable capture policy | GLX-08 |
-| Logger factory | Empty sink configuration and initialization failure handling | GLX-06 |
-| Cleanup | Error persistence, idempotency, and behavior after closure | GLX-06 |
-| File sinks | Buffering, rotation, retention, durability, and concurrent lifecycle | GLX-06 |
+| File acquisition | Eager filesystem validation with the replacement backend | GLX-06 |
+| File configuration | Public configuration, defaults, and compatibility | GLX-06 |
+| File maintenance | Scheduling, error reporting, retention, and compression | GLX-06 |
+| File durability | Explicit synchronization and shutdown policy | GLX-06 |
+| Backend migration | Archive compatibility and native integrated acceptance | GLX-06 |
 | Telemetry | Optional trace and span correlation | GLX-07 |
 
 Do not treat these open decisions as established API guarantees.

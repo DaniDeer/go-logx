@@ -9,6 +9,10 @@ on the Go standard library's `log/slog` package.
 - `errx`: structured errors and error attribute extraction.
 - `attr`: structured attribute construction and composition.
 - `internal/dedup`: internal attribute deduplication.
+- `internal/console`: handler construction for borrowed output streams.
+- `internal/filesink`: backend isolation and managed file lifecycle.
+- `internal/lifecycle`: resource ownership and cleanup coordination.
+- `internal/observation`: bounded runtime failure diagnostics.
 - `examples`: executable examples of public library usage.
 - `integration`: isolated external library compatibility tests.
 - `benchmark`: reusable performance measurement and analysis tooling.
@@ -36,6 +40,11 @@ infrastructure.
 - Define ownership and lifecycle responsibilities explicitly.
 - Preserve standard Go error wrapping and inspection semantics.
 - Do not introduce speculative abstractions or premature optimizations.
+- Isolate third-party file backend types behind internal adapters.
+- Keep resource ownership, delivery, and failure observation separate.
+- Preserve borrowed resources and terminal owned-resource states.
+- Preserve bounded diagnostic history and persistent cleanup results.
+- Keep diagnostic reporting and telemetry scheduling application-owned.
 
 ## Implementation Quality
 

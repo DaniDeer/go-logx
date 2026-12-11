@@ -73,11 +73,19 @@ func main() {
 
 `BuildInfo` fields: `Version`, `Commit`, `Date` — typically set via `-ldflags` at build time.
 
-File output is always JSON, buffered (8 KiB), and rotated automatically:
+The current Lumberjack backend provides JSON file output,
+8 KiB buffering, and automatic rotation:
 
-- **Max size:** 100 MB per file
+- **Max size:** 100 MiB per file
 - **Max backups:** 5 compressed files
 - **Max age:** 30 days
+
+The transitional backend opens files lazily. Successful logger
+construction does not yet guarantee that the configured file can
+be opened. Filesystem failures may surface during logging or cleanup.
+
+These backend settings remain fixed until file sink configuration
+and integration acceptance are completed.
 
 #### Static Attrs and Build Info
 
@@ -173,7 +181,105 @@ defer func() {
 }()
 ```
 
-`Cleanup` flushes the write buffer and closes the rotating log file.
+Cleanup releases resources owned by the logger. With the current
+file backend, this includes flushing the write buffer and attempting
+to close the file even when flushing fails.
+
+Cleanup also reports bounded evidence of historical runtime delivery
+failures observed before its per-component diagnostic snapshots.
+A non-nil result can therefore indicate an earlier delivery failure
+even when all resource release operations succeeded.
+
+The original error causes remain inspectable through `errors.Is`
+and `errors.As`.
+
+Repeated and concurrent cleanup calls return the same completed
+result. File delivery after closure returns `fs.ErrClosed` at the
+handler boundary and cannot reopen the closed backend.
+
+Console output uses the borrowed standard error stream and remains
+available after cleanup while that stream remains usable.
+
+Stop and join logging producers before cleanup when a final report
+of their attempted deliveries is required. Cleanup does not wait
+for all concurrent logger invocations or impose a shutdown timeout.
+
+Successful cleanup does not guarantee power-loss durability.
+
+#### Runtime Diagnostics
+
+Use `logx.NewWithDiagnostics` when applications need to observe
+delivery failures during normal operation.
+
+```go
+logger, cleanup, diagnostics, err := logx.NewWithDiagnostics(
+    logx.Config{
+        Console: true,
+        File:    "app.log",
+    },
+)
+if err != nil {
+    return err
+}
+
+logger.Info("service started")
+
+snapshot := diagnostics.Snapshot()
+
+// Export these counters through application-owned observability.
+consoleFailures := snapshot.Console.Count
+fileFailures := snapshot.File.Count
+
+_ = consoleFailures
+_ = fileFailures
+
+// Stop and join logging producers before final cleanup.
+return cleanup()
+```
+
+Both factories use the same implementation. The existing `New`
+signature and `Config` remain unchanged.
+
+Each configured sink exposes:
+
+| Field | Meaning |
+| ----- | ------- |
+| `Enabled` | Whether the sink was configured at initialization |
+| `Count` | Failed handler invocations, saturating at maximum uint64 |
+| `First` | First observed non-nil handler error |
+| `Last` | Most recently observed non-nil handler error |
+
+The standard `slog.Logger` methods do not return handler errors.
+Factory-created handlers retain diagnostic evidence of those
+failures. Direct `Handler.Handle` calls still return delivery errors.
+
+Diagnostic snapshots are concurrency-safe value copies of each
+sink's state. They are not globally atomic across all sinks.
+Error objects are retained by reference and must be treated as
+read-only.
+
+Derived loggers share their original sink observation states.
+Independent logger instances maintain independent diagnostics.
+
+Successful delivery does not reset historical counters. Diagnostics
+remain available after cleanup, and subsequent failures may update
+live snapshots without changing the completed cleanup result.
+
+Cleanup includes the first and last observed runtime errors per
+sink, or the original error once when only one failure was observed.
+Intermediate error identities are not retained.
+
+The counters describe failed handler invocations, not exact lost
+record counts or failed physical storage operations. `Enabled`
+describes configuration rather than current health or lifecycle.
+
+Applications own diagnostic reporting, health evaluation, and
+metrics collection. The library does not automatically retry,
+report, or recursively log its observed failures.
+
+Report logging failures through an independent destination.
+Do not use individual error messages as metric labels, and avoid
+exposing sensitive error details in externally accessible diagnostics.
 
 ---
 
@@ -419,27 +525,6 @@ sensitive information handling.
 See [`examples/pkg-errors`](examples/pkg-errors/main.go) for a
 runnable example and [`integration/pkg-errors`](integration/pkg-errors)
 for the integration tests.
-
------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | `stackProvider` — `StackFrames() []StackFrame` | `*errx.Error` and custom types that normalize to errx frames |
-| 2 | `stackTracer` — `StackTrace() any` | New code that explicitly adopts this contract |
-| 3 | Reflect fallback | [`pkg/errors`](https://pkg.go.dev/github.com/pkg/errors), [`cockroachdb/errors`](https://pkg.go.dev/github.com/cockroachdb/errors), and similar (concrete `StackTrace()` return type prevents interface matching) |
-
-```go
-import pkgerrors "github.com/pkg/errors"
-
-func fetchUser(id string) error {
-    err := queryDB()                          // pkg/errors error — has a stack (reflect layer)
-    return errx.Wrap(err,                     // detects existing stack; skips runtime.Callers
-        "failed to fetch user",
-        "user_id", id,
-    )
-}
-```
-
-The errx attrs are attached normally. Only one stack allocation occurs per chain.
-
-See [`examples/pkg-errors`](examples/pkg-errors/main.go) for a runnable example.
 
 ---
 

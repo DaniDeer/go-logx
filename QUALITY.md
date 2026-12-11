@@ -51,7 +51,8 @@ calculating statement coverage.
 Statement coverage does not demonstrate semantic correctness, concurrency
 safety, resource ownership, or complete error-path validation.
 
-The principal coverage gap is the logger factory and handler infrastructure.
+At the initial assessment, the principal coverage gap was the logger
+factory and handler infrastructure. Later results are recorded below.
 
 ## Security Baseline
 
@@ -268,9 +269,11 @@ been implemented and validated.
 
 ## Outstanding Validation
 
-- Explicit logger initialization and cleanup failure tests.
-- Concurrent sink lifecycle tests.
-- File sink integration and lifecycle acceptance.
+- Actual filesystem acquisition failure validation with go-filesink.
+- Removal of the two deferred LF-01 acceptance test skips.
+- File sink configuration, maintenance, and migration acceptance.
+- Integrated lifecycle acceptance with the replacement backend.
+- Canonical and native acceptance of the current GLX-06 revision.
 - Stack path privacy and optional sanitization policy.
 - Reassessment of known module-level vulnerabilities before release.
 
@@ -1146,3 +1149,119 @@ No additional remediation of the existing file sink implementation
 is planned before GLX-06 unless a newly identified finding requires it.
 
 Local GLX-05 acceptance does not constitute overall release acceptance.
+
+### GLX-06 - Internal Sink Architecture
+
+Local component implementation and focused acceptance completed
+on 2026-12-11. The standalone go-filesink migration remains open.
+
+The implementation establishes dependency isolation, synchronized
+component lifecycle, explicit resource ownership, and bounded failure
+observation.
+
+#### Logger Factory Finding Reassessment
+
+| Finding | Status | Resolution or remaining work |
+| ------- | ------ | ---------------------------- |
+| LF-01 | Open | Actual file acquisition remains lazy with Lumberjack. |
+| LF-02 | Locally resolved | Backend close is attempted after a flush failure. |
+| LF-03 | Locally resolved | Managed sink serializes backend write and close. |
+| LF-04 | Locally resolved | Repeated and concurrent cleanup preserves the completed result. |
+| LF-05 | Locally resolved | Lifecycle manager attempts all registered cleanup actions. |
+| LF-06 | Open | Public file sink configuration and maintenance policy remain pending. |
+| LF-07 | Resolved | Empty configuration remains a valid no-op logger. |
+| LF-08 | Locally resolved | Bounded observation and public diagnostic snapshots. |
+| LF-09 | Open | Buffering and durability remain backend-specific. |
+| LF-10 | Locally resolved | Explicit ownership and terminal managed file lifecycle. |
+
+Local resolution does not establish replacement-backend or native
+platform acceptance.
+
+#### Component Validation
+
+The checkpoint adds 89 test functions across the internal components
+and logger factory, excluding table-driven subtests.
+
+| Package | Added test functions | Statement coverage |
+| ------- | -------------------: | -----------------: |
+| internal/console | 4 | 100.0% |
+| internal/filesink | 17 | 94.9% |
+| internal/lifecycle | 14 | 100.0% |
+| internal/observation | 24 | 100.0% |
+| logx | 30 | 98.8% |
+
+Coverage values are the reported package-level measurements after
+integrated concurrent acceptance. Consolidated library coverage
+remains subject to the canonical quality gate.
+
+Acceptance evidence includes:
+
+- Instance-local backend acquisition and defensive typed-nil rejection.
+- Short-write normalization without implicit retries.
+- Flush and close failure aggregation.
+- Concurrent managed file delivery and terminal resource closure.
+- Reverse-order resource release, registration rejection, and rollback.
+- Borrowed console ownership and independent sink filtering.
+- Saturating per-sink error counters and bounded retained error identities.
+- Shared diagnostic state across derived handlers.
+- Public diagnostic snapshots during and after cleanup.
+- Persistent cleanup results with historical runtime failure evidence.
+
+The final focused integrated concurrency suite passed 100 repetitions
+with race detection enabled.
+
+Its two concurrent delivery stress scenarios exercised 409,600 logging
+attempts and 204,800 diagnostic snapshot reads across those repetitions.
+
+The active-write and concurrent-cleanup scenarios exercised 2,400
+concurrent cleanup invocations across the 100-repetition suite.
+
+Combined factory and diagnostic acceptance passed ten repetitions.
+The complete root-module regression suite passed three race-enabled
+repetitions. Focused linting reported zero issues.
+
+No module dependency or locked toolchain changes were introduced.
+
+#### Test Synchronization Qualification
+
+An initial integrated active-write test timed out because synctest.Wait
+cannot establish durable blocking for mutex acquisition.
+
+The test was corrected using channel barriers and a bounded real-time
+observation window. No production synchronization code was changed.
+
+The corrected active-write test passed 100 focused repetitions and
+the subsequent 100-repetition integrated concurrency suite.
+
+The negative premature-cleanup assertion is timing-based and is not
+a deterministic proof covering every scheduler interleaving.
+
+#### Public Compatibility
+
+NewWithDiagnostics is an additive API. New, Config, and Cleanup retain
+their existing signatures.
+
+Cleanup now reports bounded historical runtime delivery errors even
+when resource release succeeds. Consumers must account for this
+intentional behavioral extension.
+
+Diagnostic snapshots describe historical failures, not immediate
+resource health. They are independently consistent per component
+rather than globally atomic.
+
+Observation adds no implicit retries, workers, callbacks, network
+services, or external dependencies.
+
+#### Remaining Integration and Release Blockers
+
+- Replacement of the transitional Lumberjack adapter.
+- Actual filesystem initialization failure acceptance and LF-01 unskipping.
+- Explicit configuration, maintenance, retention, compression, and
+  synchronization policy for go-filesink.
+- Compatibility assessment of existing files and rotated archives.
+- Integrated acceptance using the replacement backend.
+- Canonical quality gates and native hosted validation of the new revision.
+- Reassessment of resource efficiency, security, and release criteria.
+
+The internal architecture checkpoint does not close GLX-06 or
+establish overall release readiness.

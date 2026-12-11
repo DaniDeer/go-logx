@@ -1,103 +1,160 @@
 package logx
 
 import (
-	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"runtime"
+	"sync"
+	"time"
 
-	"gopkg.in/natefinch/lumberjack.v2"
+	"github.com/DaniDeer/go-logx/internal/console"
+	"github.com/DaniDeer/go-logx/internal/filesink"
+	"github.com/DaniDeer/go-logx/internal/lifecycle"
+	"github.com/DaniDeer/go-logx/internal/observation"
 )
 
+// Cleanup releases resources owned by the logger and reports
+// resource release errors together with bounded evidence of runtime
+// delivery failures observed before its diagnostic snapshots.
+//
+// Repeated and concurrent calls return the same completed result.
+// Later logging operations do not change that result.
+//
+// Callers requiring a final report of all attempted deliveries must
+// stop and join their logging producers before invoking Cleanup.
 type Cleanup func() error
 
+// New creates a logger and its resource cleanup function.
 func New(config Config) (*slog.Logger, Cleanup, error) {
+	logger, cleanup, _, err := NewWithDiagnostics(config)
 
+	return logger, cleanup, err
+}
+
+// NewWithDiagnostics creates a logger, its cleanup function and a
+// read-only diagnostic handle. On initialization failure, all three
+// result values are nil.
+func NewWithDiagnostics(config Config) (
+	*slog.Logger, Cleanup, *Diagnostics, error,
+) {
+	return newLoggerWithDiagnostics(
+		config,
+		os.Stderr,
+		filesink.NewLumberjack,
+	)
+}
+
+func newLogger(
+	config Config,
+	openBackend filesink.Factory,
+) (*slog.Logger, Cleanup, error) {
+	return newLoggerWithDependencies(
+		config,
+		os.Stderr,
+		openBackend,
+	)
+}
+
+func newLoggerWithDependencies(
+	config Config,
+	consoleWriter io.Writer,
+	openBackend filesink.Factory,
+) (*slog.Logger, Cleanup, error) {
+	logger, cleanup, _, err := newLoggerWithDiagnostics(
+		config,
+		consoleWriter,
+		openBackend,
+	)
+
+	return logger, cleanup, err
+}
+
+func newLoggerWithDiagnostics(
+	config Config,
+	consoleWriter io.Writer,
+	openBackend filesink.Factory,
+) (*slog.Logger, Cleanup, *Diagnostics, error) {
 	var handlers []slog.Handler
-	var closers []Cleanup
+
+	manager := &lifecycle.Manager{}
+
+	var consoleState *observation.State
+	var fileState *observation.State
 
 	if config.Console {
+		handler := console.New(
+			consoleWriter,
+			console.Config{
+				JSON:      config.ConsoleJSON,
+				Level:     config.Level,
+				AddSource: config.AddSource,
+			},
+		)
 
-		var console slog.Handler
+		consoleState = &observation.State{}
 
-		// If ConsoleJSON is true, use a JSON handler for console output. Otherwise, use a text handler.
-		if config.ConsoleJSON {
-			console = slog.NewJSONHandler(
-				os.Stderr,
-				&slog.HandlerOptions{
-					Level:     config.Level,
-					AddSource: config.AddSource,
-				},
-			)
-		} else {
-			console = slog.NewTextHandler(
-				os.Stderr,
-				&slog.HandlerOptions{
-					Level:     config.Level,
-					AddSource: config.AddSource,
-				},
-			)
-		}
-
-		handlers = append(handlers, console)
+		handlers = append(
+			handlers,
+			observation.NewHandler(handler, consoleState),
+		)
 	}
 
-	// If a file is specified, set up a lumberjack logger for log rotation and buffering for performance.
-	// Otherwise, if no file is specified, logs will only be output to the console (if enabled).
 	if config.File != "" {
-
-		rotating := &lumberjack.Logger{
-			Filename:   config.File,
-			MaxSize:    100,
-			MaxBackups: 5,
-			MaxAge:     30,
-			Compress:   true,
+		sink, err := filesink.Open(
+			filesink.Config{
+				Filename:   config.File,
+				MaxBytes:   100 * 1024 * 1024,
+				MaxBackups: 5,
+				MaxAge:     30 * 24 * time.Hour,
+				Compress:   true,
+			},
+			openBackend,
+		)
+		if err != nil {
+			return nil, nil, nil, errors.Join(
+				fmt.Errorf("initialize file sink: %w", err),
+				manager.Close(),
+			)
 		}
 
-		buffered := bufio.NewWriterSize(rotating, 8192)
+		if err := manager.Register(sink.Close); err != nil {
+			return nil, nil, nil, errors.Join(
+				fmt.Errorf("register file sink cleanup: %w", err),
+				sink.Close(),
+				manager.Close(),
+			)
+		}
 
 		fileHandler := slog.NewJSONHandler(
-			buffered,
+			sink,
 			&slog.HandlerOptions{
 				Level:     config.FileLevel,
 				AddSource: config.AddSource,
 			},
 		)
 
-		handlers = append(handlers, fileHandler)
+		fileState = &observation.State{}
 
-		// Add a closer to flush the buffer and close the rotating logger when cleaning up.
-		closers = append(closers,
-			func() error {
-				if err := buffered.Flush(); err != nil {
-					return fmt.Errorf(
-						"flush log buffer: %w",
-						err,
-					)
-				}
-
-				return rotating.Close()
-			},
+		handlers = append(
+			handlers,
+			observation.NewHandler(fileHandler, fileState),
 		)
 	}
 
-	// Combine all handlers into a MultiHandler, which will dispatch log records to all handlers.
-	handler := NewMultiHandler(handlers...)
+	logger := slog.New(NewMultiHandler(handlers...))
 
-	// Create a new slog.Logger with the combined handler. The logger will use the MultiHandler to output logs to all configured destinations (console and/or file).
-	logger := slog.New(handler)
-
-	// Attach process-wide default attrs (service, region, env, etc.) to the logger.
 	if len(config.DefaultAttrs) > 0 {
 		args := make([]any, len(config.DefaultAttrs))
-		for i, a := range config.DefaultAttrs {
-			args[i] = a
+		for i, attr := range config.DefaultAttrs {
+			args[i] = attr
 		}
+
 		logger = logger.With(args...)
 	}
 
-	// Attach build info as a "build" group; runtime.Version() is always included.
 	if config.Build != nil {
 		logger = logger.With(slog.Attr{
 			Key: "build",
@@ -110,16 +167,30 @@ func New(config Config) (*slog.Logger, Cleanup, error) {
 		})
 	}
 
-	// Define a cleanup function that will be returned to the caller. This function will be responsible for flushing buffers and closing any resources when the logger is no longer needed.
-	cleanup := func() error {
-		for _, close := range closers {
-			if err := close(); err != nil {
-				return err
+	cleanup := sync.OnceValue(func() error {
+		var errs []error
+
+		if err := manager.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("resource cleanup: %w", err))
+		}
+
+		if consoleState != nil {
+			if err := consoleState.Snapshot().Err(); err != nil {
+				errs = append(errs, fmt.Errorf("console runtime: %w", err))
 			}
 		}
 
-		return nil
-	}
+		if fileState != nil {
+			if err := fileState.Snapshot().Err(); err != nil {
+				errs = append(errs, fmt.Errorf("file runtime: %w", err))
+			}
+		}
 
-	return logger, cleanup, nil
+		return errors.Join(errs...)
+	})
+
+	return logger, cleanup, &Diagnostics{
+		console: consoleState,
+		file:    fileState,
+	}, nil
 }
