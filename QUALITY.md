@@ -1080,8 +1080,8 @@ contracts, file durability, stack path privacy, and remaining
 security findings require separate acceptance.
 
 The canonical local Nix flake checks passed for the consolidated
-implementation. Native hosted acceptance of this revision remains
-pending.
+implementation. Native hosted acceptance was subsequently completed
+as part of the final GLX-05 checkpoint.
 
 ### GLX-05.9 - Integrated Architecture Acceptance
 
@@ -1105,8 +1105,30 @@ Hosted acceptance of revision `dcdec7d` covered the completed
 GLX-05.7 implementation on Linux AMD64, Linux ARM64, macOS ARM64,
 and Windows AMD64.
 
-The subsequent GLX-05.8 implementation is locally accepted.
-Hosted acceptance of the final GLX-05 checkpoint remains pending.
+The subsequent GLX-05.8 implementation passed local and hosted
+acceptance as part of the final GLX-05 checkpoint.
+
+#### Final Hosted Acceptance
+
+Hosted CI acceptance completed on 2026-12-11.
+
+- Revision: `31ec4934454cf9b6776bf67270e97d1fc4d27579`
+- Workflow: CI
+- Run: [48829179478](https://github.com/DaniDeer/go-logx/actions/runs/48829179478)
+- Workflow conclusion: success
+
+| Quality gate | Result |
+| ------------ | ------ |
+| Canonical Linux AMD64 | PASS |
+| Native Linux ARM64 | PASS |
+| Native macOS ARM64 | PASS |
+| Native Windows AMD64 | PASS |
+
+All four hosted jobs completed successfully on the exact published
+revision. GLX-05 architecture acceptance is complete.
+
+This acceptance does not resolve outstanding contracts assigned to
+GLX-06 through GLX-09 or constitute overall release acceptance.
 
 #### Remaining Work Allocation
 
