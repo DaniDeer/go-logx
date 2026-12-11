@@ -132,3 +132,11 @@ Use focused quality gates during implementation:
 - Create focused local commits after validated milestones.
 - Use Conventional Commits with descriptive English messages.
 - Do not push, tag, publish, or release without explicit approval.
+
+## Architecture Governance
+
+Follow the architectural principles and target contracts defined in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+Assess compatibility and update the architecture documentation when
+changing established design decisions.

@@ -437,3 +437,6 @@ Coverage reports are uploaded from successful canonical Linux quality
 gate runs and retained for 14 days.
 
 See the [CI workflow](.github/workflows/ci.yml) for the implementation.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for architectural principles
+and target behavioral contracts.
