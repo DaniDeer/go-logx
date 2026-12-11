@@ -105,6 +105,7 @@ Use focused quality gates during implementation:
 | `scripts/verify-documentation.sh` | Markdown, local links, and anchors |
 | `scripts/verify-infrastructure.sh` | Nix, shell scripts, and CI workflows |
 | `scripts/verify-all.sh` | Complete quality gate orchestration |
+| `scripts/verify-native.sh` | Native platform build, vet, and race tests |
 
 - Run relevant focused checks during implementation.
 - Run the complete quality gate before integrated acceptance.
@@ -116,6 +117,11 @@ Use focused quality gates during implementation:
 - Use `path:$PWD` as the flake reference when evaluating untracked files.
 - Do not treat cross-platform static analysis as native runtime validation.
 - Report skipped checks and validation failures explicitly.
+- Keep GitHub Actions focused on orchestration of verification scripts.
+- Pin external GitHub Actions to full commit SHAs.
+- Use least-privilege workflow permissions and explicit job timeouts.
+- Keep native CI toolchain versions aligned with the canonical Nix toolchain.
+- Do not silently disable race detection on supported CI platforms.
 
 ## Repository Workflow
 

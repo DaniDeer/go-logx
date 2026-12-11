@@ -397,6 +397,7 @@ The verification scripts can also be executed individually:
 | Security | [`verify-security.sh`](scripts/verify-security.sh) |
 | Documentation | [`verify-documentation.sh`](scripts/verify-documentation.sh) |
 | Infrastructure | [`verify-infrastructure.sh`](scripts/verify-infrastructure.sh) |
+| Native platform | [`verify-native.sh`](scripts/verify-native.sh) |
 
 Coverage reports are generated under `dist/coverage/`, including
 a function-level summary and an HTML report.
@@ -412,3 +413,27 @@ and contribution workflow.
 
 See [QUALITY.md](QUALITY.md) for the quality and security baseline,
 known architectural findings, and release acceptance criteria.
+
+### Continuous Integration
+
+GitHub Actions uses the same verification scripts as the local
+development environment.
+
+| Platform | Architecture | Validation |
+| -------- | ------------ | ---------- |
+| Linux | AMD64 | Complete Nix quality gate and coverage |
+| Linux | ARM64 | Native build, vet, and race tests |
+| Windows | AMD64 | Native build, vet, and race tests |
+| macOS | ARM64 | Native build, vet, and race tests |
+
+The native verification script requires Go and a compatible C toolchain
+for race detection. Native CI toolchain versions are aligned with the
+canonical Nix development toolchain.
+
+CI runs on pushes to the main branch, pull requests targeting the main
+branch, and manual workflow dispatch.
+
+Coverage reports are uploaded from successful canonical Linux quality
+gate runs and retained for 14 days.
+
+See the [CI workflow](.github/workflows/ci.yml) for the implementation.
