@@ -16,17 +16,31 @@ type StackFrame struct {
 	Line     int    `json:"line"`
 }
 
+// errorOrigin records how an Error was constructed so that
+// diagnostic rendering can distinguish creation, wrapping,
+// and enrichment without changing native error semantics.
+type errorOrigin uint8
+
+const (
+	originUnknown errorOrigin = iota
+	originNew
+	originWrap
+	originWith
+)
+
 type Error struct {
-	err   error
-	attrs []slog.Attr
-	stack []StackFrame
+	err    error
+	attrs  []slog.Attr
+	stack  []StackFrame
+	origin errorOrigin
 }
 
 func New(msg string, args ...any) error {
 	return &Error{
-		err:   errors.New(msg),
-		attrs: attr.Args(args...),
-		stack: callers(3),
+		err:    errors.New(msg),
+		attrs:  attr.Args(args...),
+		stack:  callers(3),
+		origin: originNew,
 	}
 }
 
@@ -41,9 +55,10 @@ func Wrap(err error, msg string, args ...any) error {
 	}
 
 	return &Error{
-		err:   fmt.Errorf("%s: %w", msg, err),
-		attrs: attr.Args(args...),
-		stack: stack,
+		err:    fmt.Errorf("%s: %w", msg, err),
+		attrs:  attr.Args(args...),
+		stack:  stack,
+		origin: originWrap,
 	}
 }
 
@@ -58,9 +73,10 @@ func With(err error, args ...any) error {
 	}
 
 	return &Error{
-		err:   err,
-		attrs: attr.Args(args...),
-		stack: stack,
+		err:    err,
+		attrs:  attr.Args(args...),
+		stack:  stack,
+		origin: originWith,
 	}
 }
 

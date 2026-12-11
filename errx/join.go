@@ -1,7 +1,6 @@
 package errx
 
 import (
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -51,12 +50,5 @@ func (m *MultiError) Unwrap() []error {
 // Children that implement slog.LogValuer (e.g. *errx.Error) are rendered
 // with their full structured output; plain errors render as their message string.
 func (m *MultiError) LogValue() slog.Value {
-	attrs := make([]slog.Attr, len(m.errs))
-	for i, err := range m.errs {
-		attrs[i] = slog.Attr{
-			Key:   fmt.Sprintf("%d", i),
-			Value: slog.AnyValue(err),
-		}
-	}
-	return slog.GroupValue(attrs...)
+	return renderErrorTree(m)
 }

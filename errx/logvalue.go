@@ -1,63 +1,9 @@
 package errx
 
-import (
-	"errors"
-	"log/slog"
-)
+import "log/slog"
 
+// LogValue returns the structured diagnostic representation
+// of the error using a bounded rendering operation.
 func (e *Error) LogValue() slog.Value {
-	attrs := []slog.Attr{
-		slog.String("message", e.Error()),
-	}
-
-	attrs = append(attrs, Attrs(e)...)
-
-	if stack := innermostStack(e); len(stack) > 0 {
-		attrs = append(attrs,
-			slog.Attr{
-				Key:   "stack_trace",
-				Value: slog.AnyValue(stackAttrs(stack)),
-			},
-		)
-	}
-
-	attrs = appendCause(attrs, e.err)
-
-	return slog.GroupValue(attrs...)
-}
-
-// innermostStack returns the deepest normalizable stack
-// from the shared linear error context.
-func innermostStack(err error) []StackFrame {
-	return selectStack(err).frames
-}
-
-// compact serializes the error without a stack trace. Used for cause chain entries
-// to keep log output concise — only the outermost error includes a stack trace.
-func (e *Error) compact() slog.Value {
-	attrs := []slog.Attr{
-		slog.String("message", e.Error()),
-	}
-
-	attrs = append(attrs, Attrs(e)...)
-
-	attrs = appendCause(attrs, e.err)
-
-	return slog.GroupValue(attrs...)
-}
-
-// appendCause serializes the immediate wrapped cause without skipping error
-// chain entries or adding nested stack traces.
-func appendCause(attrs []slog.Attr, err error) []slog.Attr {
-	cause := errors.Unwrap(err)
-	if cause == nil {
-		return attrs
-	}
-
-	//nolint:errorlint // Inspect only the immediate cause to preserve chain structure.
-	if ce, ok := cause.(*Error); ok {
-		return append(attrs, slog.Attr{Key: "cause", Value: ce.compact()})
-	}
-
-	return append(attrs, slog.String("cause", cause.Error()))
+	return renderErrorTree(e)
 }

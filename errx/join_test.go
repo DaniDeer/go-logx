@@ -127,9 +127,17 @@ func Test_Join_LogValue_plainErrorRendersAsString(t *testing.T) {
 	if len(group) != 1 {
 		t.Fatalf("expected 1 attr, got %d", len(group))
 	}
-	// Plain errors are not LogValuer; slog renders them via their Error() string.
-	// The Value kind will be KindAny wrapping the error itself.
-	if group[0].Value.Any() != plain { //nolint:errorlint // Verify original error identity.
-		t.Errorf("expected plain error as Any value, got %v", group[0].Value)
+	// Plain errors use the already evaluated diagnostic message.
+	// This prevents handlers from evaluating the error again.
+	if group[0].Value.Kind() != slog.KindString {
+		t.Fatalf("expected string value, got %v", group[0].Value.Kind())
+	}
+
+	if group[0].Value.String() != plain.Error() {
+		t.Error("plain error message was not preserved")
+	}
+
+	if !errors.Is(joined, plain) {
+		t.Error("native error identity was not preserved")
 	}
 }

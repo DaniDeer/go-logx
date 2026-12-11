@@ -115,16 +115,21 @@ func (s *traversalState) walk(
 		return
 	}
 
+	// Typed-nil errors retain their structural position but
+	// are terminal nodes. Do not invoke methods on nil receivers.
+	if isNilStackValue(reflect.ValueOf(err)) {
+		return
+	}
+
 	//nolint:errorlint // Inspect only the current node to preserve bounded traversal.
 	switch wrapped := err.(type) {
-	case interface{ Unwrap() []error }:
-		for i, child := range wrapped.Unwrap() {
-			if !s.canFollowEdge() {
-				return
-			}
-
-			s.walk(child, depth+1, index, i)
+	case *MultiError:
+		if wrapped != nil {
+			s.walkChildren(wrapped.errs, depth, index)
 		}
+
+	case interface{ Unwrap() []error }:
+		s.walkChildren(wrapped.Unwrap(), depth, index)
 
 	case interface{ Unwrap() error }:
 		if !s.canFollowEdge() {
@@ -132,6 +137,23 @@ func (s *traversalState) walk(
 		}
 
 		s.walk(wrapped.Unwrap(), depth+1, index, -1)
+	}
+}
+
+// walkChildren visits multi-error children within the shared
+// edge budget. Own MultiError values can supply their immutable
+// internal slice without allocating a defensive public copy.
+func (s *traversalState) walkChildren(
+	children []error,
+	depth int,
+	parent int,
+) {
+	for i, child := range children {
+		if !s.canFollowEdge() {
+			return
+		}
+
+		s.walk(child, depth+1, parent, i)
 	}
 }
 
