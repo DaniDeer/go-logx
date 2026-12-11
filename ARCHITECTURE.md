@@ -207,6 +207,11 @@ Its target behavior is:
 - Handler errors do not prevent delivery to other enabled children.
 - Errors from child handlers are aggregated.
 - Constructor input slices are defensively copied.
+- Nil handler interfaces are ignored during construction.
+- Non-nil interfaces must contain valid handler implementations.
+- Empty handler collections and the zero value are valid no-op handlers.
+- Each child receives an independent attribute slice during WithAttrs.
+- Empty attribute slices and empty group names leave the handler unchanged.
 - WithAttrs and WithGroup preserve native slog semantics.
 - Derived handlers do not mutate their parent handler.
 - Concurrent use follows the slog.Handler contract.
@@ -262,7 +267,6 @@ The following details require explicit decisions during implementation.
 
 | Area | Decision |
 | ---- | -------- |
-| MultiHandler | Nil and empty handler semantics |
 | Attributes | Unnamed group deduplication |
 | Error trees | Branch traversal and attribute extraction |
 | Error rendering | Reserved keys and structured cause representation |
