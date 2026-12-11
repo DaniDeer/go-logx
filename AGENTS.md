@@ -10,6 +10,8 @@ on the Go standard library's `log/slog` package.
 - `attr`: structured attribute construction and composition.
 - `internal/dedup`: internal attribute deduplication.
 - `examples`: executable examples of public library usage.
+- `integration`: isolated external library compatibility tests.
+- `benchmark`: reusable performance measurement and analysis tooling.
 
 Keep the library independent of consuming applications and deployment
 infrastructure.
@@ -61,6 +63,10 @@ infrastructure.
 - Use temporary directories and deterministic fixtures for file I/O.
 - Avoid external services and uncontrolled timing dependencies in tests.
 - Validate performance claims with reproducible benchmarks.
+  Keep Go benchmarks alongside their packages and follow
+  [benchmark/README.md](benchmark/README.md).
+- Validate external library compatibility in isolated test modules
+  without adding their dependencies to the main module.
 - Do not weaken tests to make failing implementations pass.
 - Use [QUALITY.md](QUALITY.md) as the reference for known findings,
   coverage targets, and release acceptance criteria.
@@ -103,10 +109,12 @@ Use focused quality gates during implementation:
 | `scripts/verify-tests.sh` | Regression, race detection, and coverage |
 | `scripts/verify-security.sh` | Go vulnerability analysis |
 | `scripts/verify-documentation.sh` | Markdown, local links, and anchors |
-| `scripts/verify-infrastructure.sh` | Nix, shell scripts, and CI workflows |
+| `scripts/verify-infrastructure.sh` | Nix, shell, Python tooling, and CI workflows |
 | `scripts/verify-all.sh` | Complete quality gate orchestration |
 | `scripts/verify-native.sh` | Native platform build, vet, and race tests |
 
+- Register standalone example and integration modules in
+  `scripts/verify-external-modules.sh`.
 - Run relevant focused checks during implementation.
 - Run the complete quality gate before integrated acceptance.
 - Keep validation logic in the verification scripts rather than duplicating

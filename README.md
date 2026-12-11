@@ -179,20 +179,31 @@ defer func() {
 
 ### `errx` — Structured Errors
 
-Errors created with `errx` carry structured `slog.Attr` values and a stack trace. When logged via `slog.Any("error", err)`, all error context appears **nested inside the `"error"` group** — nothing is promoted to the top level of the log record.
+Structured errors carry diagnostic attributes and may contain stack
+information. They implement the native Go error interfaces and
+integrate with `log/slog` through `slog.LogValuer`.
 
-This is by design: each error is self-contained. Attrs, stack trace, and the cause chain all live under `"error"`, so they never collide with attrs set on the logger itself (e.g. request-scoped fields from middleware).
+When logged using `slog.Any("error", err)`, the diagnostic representation
+is nested under the supplied attribute key rather than promoted into
+the surrounding log record.
 
 #### Creating Errors
 
 | Function | Description |
-| ------------------------------ | ------------------------------------------------------------------- |
-| `errx.New(msg, args...)` | New error with message, attrs, and stack |
-| `errx.Wrap(err, msg, args...)` | Wrap an error with a new message, attrs, and stack |
-| `errx.With(err, args...)` | Attach attrs and stack to an existing error |
-| `errx.Join(errs...)` | Collect multiple errors into one; returns nil if all inputs are nil |
+| -------- | ----------- |
+| `errx.New(msg, args...)` | Create an error with a message, attributes, and captured stack |
+| `errx.Wrap(err, msg, args...)` | Add message context and attributes while preserving the original error |
+| `errx.With(err, args...)` | Add attributes without changing the original error message |
+| `errx.Join(errs...)` | Combine non-nil errors while preserving their order and identity |
+| `errx.Attrs(err)` | Extract attributes from the shared linear error context |
 
-`args` accepts alternating `key, value` pairs or `slog.Attr` values directly.
+`args` accepts alternating key-value pairs and `slog.Attr` values.
+
+`Wrap` and `With` return nil for a nil error. They capture a new
+stack only when no existing stack is detected within the inspected
+shared linear context.
+
+`Join` returns nil when no non-nil errors are supplied.
 
 ```go
 // New error
@@ -201,13 +212,32 @@ err := errx.New("connection refused", "host", "db.example.com")
 // Wrap an upstream error
 err = errx.Wrap(err, "purchase failed", "purchase_id", "p-123")
 
-// Attach context to a stdlib or third-party error
-err = errx.With(
-    fmt.Errorf("user validation failed: %w", validationErr),
-    "user_id", user.ID,
-    "user_email", user.Email,
-)
+// Attach context without changing the error message
+err = errx.With(err, "attempt", 2)
 ```
+
+Standard `errors.Is` and `errors.As` remain available for inspecting
+the underlying error chain.
+
+#### Extracting Attributes
+
+Use `errx.Attrs(err)` to obtain the merged attributes of the shared
+linear error context.
+
+```go
+attrs := errx.Attrs(err)
+logger.LogAttrs(ctx, slog.LevelError, "operation failed", attrs...)
+```
+
+Outer attributes take precedence over inner attributes with the
+same key. At a multi-error boundary, the aggregate's own attributes
+are included, but independent child branches are not merged.
+
+The returned attribute slice is independent of the source slices.
+Arbitrary mutable values stored inside attributes are not deeply copied.
+
+Unlike structured error rendering, direct attribute extraction does
+not apply the renderer's reserved-key filter or attribute budgets.
 
 #### Collecting Multiple Errors (Batch / Validation)
 
@@ -229,7 +259,18 @@ if joined := errx.Join(errs...); joined != nil {
 }
 ```
 
-`errx.Join` returns nil if every input is nil, so the `if joined != nil` check is safe even when the batch fully succeeds. Each child error is serialized under an indexed key (`errors.0.*`, `errors.1.*`, ...) via `slog.LogValuer`. `errors.Is` and `errors.As` traverse all children.
+`errx.Join` preserves the order and identity of non-nil child errors.
+Nested multi-errors retain their structure instead of being flattened.
+
+Each captured child is rendered under its numeric branch key.
+Independent branches retain their own attributes, causes, and stack
+information. Plain leaf errors without structured diagnostic context
+are represented as message strings.
+
+Standard `errors.Is` and `errors.As` traverse the underlying children.
+
+The following example illustrates the indexed structure. Stack
+traces and cause fields are omitted for brevity.
 
 ```json
 {
@@ -250,9 +291,17 @@ if joined := errx.Join(errs...); joined != nil {
 
 #### Log Output
 
-`*errx.Error` implements `slog.LogValuer` and serializes as a self-contained group. Attrs from the entire error chain are merged; the outermost error's attrs take precedence (first key wins).
+Structured rendering merges attributes within each linear error
+context. Outer attributes take precedence over inner attributes.
+Independent multi-error branches retain separate contexts.
 
-**Only one `stack_trace` per error chain.** The stack is captured once — at the first `errx.New`, `errx.Wrap`, or `errx.With` call in the chain. Subsequent wraps enrich with context only (no additional `runtime.Callers`). The captured stack is from the innermost `*errx.Error` — the point closest to the error origin — and appears at the top level of the serialized group. Cause chain entries show `message` and attrs only.
+The deepest normalizable stack in a linear context is selected
+for rendering. Cause entries within that context do not repeat
+the selected stack. Independent branches may each have their
+own stack trace.
+
+For the wrapped connection error above, the diagnostic output
+has the following illustrative structure:
 
 ```json
 {
@@ -263,7 +312,14 @@ if joined := errx.Join(errs...); joined != nil {
   "error": {
     "message": "purchase failed: connection refused",
     "purchase_id": "p-123",
-    "stack_trace": [...],
+    "host": "db.example.com",
+    "stack_trace": [
+      {
+        "function": "example.connect",
+        "file": "connection.go",
+        "line": 42
+      }
+    ],
     "cause": {
       "message": "connection refused",
       "host": "db.example.com"
@@ -271,6 +327,28 @@ if joined := errx.Join(errs...); joined != nil {
   }
 }
 ```
+
+The example shows the error before the additional `With` enrichment.
+Stack frames are abbreviated for illustration.
+
+The keys `message`, `cause`, `stack_trace`, `stack_status`, and
+`_errx` are reserved at the structured error-group level.
+Conflicting captured user attributes are excluded from that level.
+Named user groups retain their own attribute namespace.
+
+If stack information is detected but cannot be normalized,
+the renderer emits `stack_status` with the value `unsupported`
+when no usable stack is available in that context.
+
+Incomplete diagnostic rendering is indicated by an `_errx` group
+at the root of the rendered error representation.
+
+Rendering uses bounded traversal and diagnostic capture. These
+limits do not sandbox arbitrary external error implementations
+or mutable attribute values.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the rendering contract,
+resource limits, and compatibility considerations.
 
 ---
 
@@ -292,10 +370,57 @@ merged := attr.Merge(outerAttrs, innerAttrs)
 
 ## External Stack Providers
 
-`errx.Wrap` and `errx.With` detect existing stack traces before calling `runtime.Callers`. Detection uses three layers:
+`errx.Wrap` and `errx.With` inspect existing stack information
+within the shared linear error context before capturing a new stack.
 
-| Layer | Interface / Method | Works for |
-| ----- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Priority | Provider | Supported representation |
+| -------- | -------- | ------------------------ |
+| 1 | `StackFrames() []errx.StackFrame` | Normalized stack frames |
+| 2 | `StackTrace() any` | Supported frame or program-counter sequences |
+| 3 | Concrete `StackTrace()` return type | Supported sequences discovered through reflection |
+
+Supported stack sequences contain `errx.StackFrame` or `uintptr`
+elements. Program counters are normalized using Go runtime frame
+information.
+
+Provider detection does not guarantee successful normalization.
+An unsupported but present stack can suppress redundant capture
+and is represented explicitly when no normalizable stack is selected.
+
+Integration with [`pkg/errors`](https://pkg.go.dev/github.com/pkg/errors)
+v0.9.1 has been validated through a dedicated integration test module.
+
+```go
+import pkgerrors "github.com/pkg/errors"
+
+func queryFailure() error {
+    original := pkgerrors.New("connection refused")
+
+    return errx.Wrap(
+        original,
+        "failed to fetch user",
+        "component", "database",
+    )
+}
+```
+
+The external stack is retained as diagnostic context when it can
+be normalized. Independent error branches do not suppress stack
+capture for their enclosing shared context.
+
+Compatibility with other external stack providers depends on
+their actual method contracts and returned values.
+Integration with `cockroachdb/errors` has not been validated.
+
+Stack frames may contain filesystem paths and function names.
+Applications are responsible for appropriate log access and
+sensitive information handling.
+
+See [`examples/pkg-errors`](examples/pkg-errors/main.go) for a
+runnable example and [`integration/pkg-errors`](integration/pkg-errors)
+for the integration tests.
+
+----- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 | `stackProvider` — `StackFrames() []StackFrame` | `*errx.Error` and custom types that normalize to errx frames |
 | 2 | `stackTracer` — `StackTrace() any` | New code that explicitly adopts this contract |
 | 3 | Reflect fallback | [`pkg/errors`](https://pkg.go.dev/github.com/pkg/errors), [`cockroachdb/errors`](https://pkg.go.dev/github.com/cockroachdb/errors), and similar (concrete `StackTrace()` return type prevents interface matching) |
@@ -413,6 +538,18 @@ and contribution workflow.
 
 See [QUALITY.md](QUALITY.md) for the quality and security baseline,
 known architectural findings, and release acceptance criteria.
+
+### Performance Benchmarks
+
+The Nix-pinned development toolchain includes Python 3 for the
+repository's benchmark analysis tools.
+
+See [benchmark/README.md](benchmark/README.md) for reproducible
+revision comparisons, CPU and allocation profiling, and diagnostic
+output comparisons.
+
+Performance measurements are executed explicitly rather than
+during routine CI runs.
 
 ### Continuous Integration
 

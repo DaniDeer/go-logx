@@ -140,79 +140,382 @@ state without constructing an intermediate combined slice.
 
 ### Creation and Enrichment
 
-New creates a structured error.
+`errx.New` creates a structured error with a message, attributes,
+and captured stack information.
 
-Wrap adds message context and optional structured attributes while
-preserving the underlying error.
+`errx.Wrap` adds message context and optional structured attributes
+while preserving the underlying error for native Go error inspection.
 
-With adds structured attributes without changing the underlying
-error message.
+`errx.With` adds structured attributes without changing the
+underlying error message.
 
-Wrap and With return nil when given a nil error.
+`Wrap` and `With` return nil when given a nil error interface.
 
-Enrichment must not mutate existing error objects.
+Enrichment creates independent error wrappers and must not mutate
+existing error objects.
+
+The internal construction origin distinguishes creation, wrapping,
+and enrichment for diagnostic rendering without changing native
+error composition.
 
 ### Error Compatibility
 
-Structured errors must support native Go error inspection through:
+Structured errors support native Go error inspection through:
 
-- errors.Is
-- errors.As
-- Unwrap() error
-- Unwrap() []error, where applicable
+- `errors.Is`
+- `errors.As`
+- `Unwrap() error`
+- `Unwrap() []error`, where applicable
 
-Join combines independent non-nil errors and returns nil when
+`Join` combines independent non-nil errors and returns nil when
 no non-nil errors are supplied.
 
-Independent error branches must retain their individual context.
+It preserves the order and identity of its retained children.
+Nested multi-error structures are preserved rather than flattened.
+
+Diagnostic rendering is independent of native error inspection.
+Rendering decisions do not rewrite the underlying error tree.
+
+The renderer's resource limits do not apply to native `Error()`,
+`errors.Is`, `errors.As`, or external error implementations.
+
+A typed-nil error interface is not equivalent to a nil interface.
+The renderer handles typed-nil nodes explicitly, but native error
+methods retain their original semantics.
+
+### Error Tree Traversal
+
+Internal error inspection recognizes both linear and multi-error
+unwrap interfaces.
+
+A multi-error node establishes a boundary between its shared
+diagnostic context and independent child branches.
+
+Traversal uses bounded depth, node count, and edge count.
+Nil child slots may consume edge budget without producing nodes.
+
+Comparable errors are tracked along the active traversal path
+to detect cycles. Shared children appearing in independent
+branches remain independently traversable.
+
+Non-comparable errors remain subject to the traversal budgets
+even when identity-based cycle detection is unavailable.
+
+The renderer first captures a bounded structural snapshot.
+Diagnostic evaluation and representation operate on this snapshot
+rather than repeatedly invoking native unwrap methods.
+
+The snapshot is local to the rendering operation. No global
+error-tree cache or shared mutable rendering state is maintained.
 
 ### Attribute Ownership
 
-Linear error chains use outermost attribute precedence.
+Linear error contexts use outermost attribute precedence.
+The first occurrence of a key wins according to `attr.Merge`.
 
-Attribute extraction must not combine unrelated branches into
-a misleading shared context.
+The shared linear context includes the attributes of the first
+multi-error boundary but excludes its independent children.
 
-Error.Attrs, Error.StackFrames, Error.StackTrace, and
-MultiError.Unwrap return defensive copies of their slices.
+`errx.Attrs` extracts this shared context without applying the
+structured renderer's reserved-key or attribute capture limits.
 
-Join preserves the order and identity of non-nil child errors.
-Nested multi-error structures are preserved rather than flattened.
+`Error.Attrs`, `Error.StackFrames`, `Error.StackTrace`, and
+`MultiError.Unwrap` return defensive copies of their slices.
 
-Enrichment creates independent error wrappers without modifying
-the underlying error objects.
+Enrichment and composition preserve the independence of
+caller-owned input slices.
 
-Concurrent inspection and enrichment of shared errx error objects
-are supported when the underlying errors and contained values
-are themselves safe for concurrent access.
+During rendering, attribute group structures are captured within
+the diagnostic budgets before context selection and merging.
+
+Unnamed attribute groups are inlined by the merge operation.
+Non-empty named groups are treated as atomic values for merging.
 
 Arbitrary mutable values stored inside attributes are not
 implicitly deep-copied. Defensive slice ownership does not imply
 transitive immutability or synchronization of external objects.
+
+Concurrent inspection and enrichment of shared errx error objects
+are supported when the underlying errors and contained values
+are themselves safe for concurrent access.
 
 ### Stack Traces
 
 Stack traces are diagnostic information rather than a requirement
 for error propagation.
 
-Avoid redundant stack capture during linear error enrichment.
+`New` captures stack information at creation.
 
-The stack capture policy must balance diagnostic usefulness,
-runtime overhead, compatibility, and privacy.
+`Wrap` and `With` inspect the existing shared linear context
+before deciding whether additional stack capture is necessary.
 
-Independent error branches may contain independent stack traces.
+Independent child branches do not suppress stack capture for
+their enclosing shared context.
+
+Stack presence and successful normalization are distinct concepts.
+A detected but unsupported external stack can suppress redundant
+capture even when its frames cannot be rendered.
+
+External stack inspection supports the following provider forms:
+
+| Priority | Provider |
+| -------- | -------- |
+| 1 | `StackFrames() []StackFrame` |
+| 2 | `StackTrace() any` |
+| 3 | Compatible concrete `StackTrace()` methods through reflection |
+
+Reflective inspection requires a non-variadic method with no
+arguments and exactly one return value.
+
+Supported stack sequences contain normalized `StackFrame` values
+or program counters represented by `uintptr`, including compatible
+named sequence types.
+
+Program counters are normalized using Go runtime frame information.
+
+Stack selection prefers the deepest normalizable stack within
+the shared linear error context.
+
+An unsupported stack does not replace an already selected
+normalizable stack.
+
+A selected stack is rendered once at the beginning of each
+independent linear diagnostic context. Linear cause entries do
+not repeat that context's stack.
+
+Independent branches can each provide their own stack information.
+
+`Error.StackFrames` and `Error.StackTrace` expose defensive copies
+of the frames captured by that error object, not the selected
+stack of an entire error tree.
+
+Avoiding redundant capture does not guarantee a single
+stack-related memory allocation.
+
+Stack frame file paths and function names may disclose sensitive
+build or filesystem information. Applications must account for
+this when configuring diagnostic output and log access.
 
 ### Structured Representation
 
-Structured errors integrate with logging through slog.LogValuer.
-
-Rendering must preserve meaningful error context and causality
+Structured errors integrate with logging through `slog.LogValuer`
 without requiring a specific logger implementation.
 
-Rendering must have bounded traversal and resource consumption.
+Rendering consists of three logical stages:
 
-Changes to existing structured output require a compatibility
-assessment.
+1. Capture the bounded error-tree structure.
+2. Evaluate and capture diagnostic information.
+3. Render the captured nodes using branch-local contexts.
+
+Diagnostic providers are evaluated during capture rather than
+repeatedly during context selection and cause rendering.
+
+A linear structured error may contain the following fields:
+
+| Field | Meaning |
+| ----- | ------- |
+| `message` | Captured diagnostic error message |
+| User attributes | Merged attributes of the shared linear context |
+| `stack_trace` | Selected normalized stack frames |
+| `stack_status` | Unsupported stack information |
+| `cause` | Nested diagnostic cause |
+| `_errx` | Root-level incomplete rendering diagnostics |
+
+The renderer distinguishes native creation, wrapping, and
+enrichment operations when selecting diagnostic causes.
+
+Creation does not introduce a redundant diagnostic cause for
+its internal message error.
+
+Wrapping omits the technical message wrapper when selecting
+the original diagnostic cause.
+
+Enrichment preserves the underlying error as its diagnostic cause.
+
+Plain leaf errors without structured diagnostic context may be
+represented as string values instead of groups.
+
+Multi-error rendering preserves captured numeric branch indices
+and nested aggregate structure.
+
+An aggregate's shared user attributes, when rendered, are placed
+under a separate `attrs` group rather than mixed with numeric
+child keys.
+
+Independent child branches are rendered with independent contexts.
+
+The keys `message`, `cause`, `stack_trace`, `stack_status`,
+and `_errx` are reserved at the structured error-group level.
+
+Conflicting captured user attributes are excluded from that level.
+Named user groups retain their own namespace and are not recursively
+filtered for reserved diagnostic field names.
+
+Reserved-key filtering does not alter the original error attributes
+or the result of direct attribute extraction.
+
+A present but non-normalizable stack is represented by
+`stack_status: unsupported` when no usable stack is selected.
+
+Typed-nil error nodes render with the message `[typed nil error]`.
+Their diagnostic provider methods are not invoked by the renderer.
+
+Unavailable captured error context is represented by the message
+`[error context unavailable]`.
+
+### Diagnostic Resource Bounds
+
+The following limits apply to the current implementation:
+
+| Resource | Limit | Scope |
+| -------- | ----- | ----- |
+| Traversal depth | 64 | Native traversal levels, including the root |
+| Traversal nodes | 256 | Visited nodes per traversal |
+| Traversal edges | 256 | Followed or considered child edges |
+| Message bytes | 4096 | Each captured diagnostic message |
+| Attributes per node | 64 | Captured attribute entries, including groups |
+| Total attributes | 1024 | Captured entries per rendering operation |
+| Attribute group depth | 16 | Nested non-empty group levels |
+| Selected stack frames | 32 | Each normalized or selected stack |
+
+The root has traversal depth zero. Traversal stops before
+visiting a node at depth 64.
+
+Attribute budgets include group containers as well as their
+captured children.
+
+Diagnostic message truncation preserves UTF-8 character boundaries
+for valid UTF-8 input. It does not repair malformed input.
+
+Renderer allocations derived from captured attribute counts must
+remain bounded by the applicable diagnostic budgets.
+
+The renderer may repeat captured messages and merged attributes
+in nested diagnostic causes. Capture limits are therefore not
+equivalent to limits on the total serialized output size.
+
+The stack frame limit applies to normalized or selected diagnostic
+stacks. It does not define an exact allocation count for capture
+or a universal limit on external provider return values.
+
+Direct attribute extraction uses bounded error-tree traversal
+but does not apply the renderer's attribute capture budgets.
+
+These are implementation limits rather than configurable public
+API parameters or universal process resource guarantees.
+
+### Incomplete Rendering Diagnostics
+
+The renderer exposes incomplete structural traversal or bounded
+diagnostic capture using a root-level `_errx` group.
+
+The diagnostic group contains:
+
+| Field | Meaning |
+| ----- | ------- |
+| `truncated` | Rendering encountered an incomplete capture condition |
+| `depth_limited` | Traversal depth budget was reached |
+| `node_limited` | Traversal node budget was reached |
+| `edge_limited` | Traversal edge budget was reached |
+| `cycles` | Detected traversal cycles |
+| `stopped` | Traversal visitor requested termination |
+| `message_limited` | Diagnostic message capture was limited |
+| `attribute_limited` | Attribute count or group depth was limited |
+
+The group is omitted when none of the tracked incomplete rendering
+conditions occurred.
+
+The flags describe capture and traversal conditions. They do not
+identify every omitted value or guarantee that all diagnostic
+information could be obtained from external providers.
+
+The stack frame limit and unsupported stack status are distinct
+from the tracked incomplete rendering conditions.
+
+### Trust Boundaries
+
+Bounded rendering controls library-owned traversal, capture,
+normalization, and representation.
+
+It is not a sandbox for arbitrary third-party error implementations.
+
+External `Error`, `Unwrap`, `Attrs`, `StackFrames`, and `StackTrace`
+methods may execute arbitrary code, allocate memory, block,
+or panic.
+
+Reflective stack inspection validates supported method signatures
+and returned representations but does not make provider execution
+intrinsically safe.
+
+The renderer does not automatically delegate error-tree node
+representation to arbitrary external `slog.LogValuer` or JSON
+marshaler implementations.
+
+This restriction does not extend to arbitrary values stored
+inside user attributes. Such values may subsequently be resolved
+or serialized by the selected logging handler.
+
+In particular, dynamic attribute values may introduce additional
+groups, nested errors, computation, or serialized data outside
+the original renderer's capture budgets.
+
+Reserved-key filtering applies to captured static attribute keys.
+It does not guarantee universal JSON key uniqueness after dynamic
+attribute resolution or inside arbitrary named user groups.
+
+The renderer does not establish a universal upper bound on
+serialized bytes, execution time, or total process memory.
+
+Concurrent use depends on the thread safety of underlying errors,
+external providers, and mutable attribute values.
+
+Consumers remain responsible for avoiding sensitive diagnostic
+payloads and applying appropriate logging access controls.
+
+### Rendering Compatibility
+
+The bounded branch-aware renderer preserves public Go function
+signatures and native error composition while intentionally
+changing aspects of the diagnostic representation.
+
+The following changes must be considered by consumers migrating
+from the previous renderer:
+
+| Area | Compatibility consideration |
+| ---- | --------------------------- |
+| Plain multi-error children | Rendered as message strings rather than arbitrary error values |
+| External structured errors | Foreign LogValuer and JSON marshaler output is not automatically delegated |
+| Nested aggregates | Captured branches retain independent structured contexts |
+| Enrichment | The underlying error is retained as a diagnostic cause |
+| Reserved fields | Captured conflicting user keys are excluded from the error-group level |
+| External stacks | Supported stacks are normalized; unsupported presence is represented explicitly |
+| Typed-nil nodes | A diagnostic message replaces provider evaluation during rendering |
+| Incomplete capture | Root-level diagnostics expose tracked truncation conditions |
+
+External aggregate messages may be reconstructed from captured
+child messages using newline separators rather than preserving
+a custom aggregate's exact `Error()` representation.
+
+Native `MultiError` diagnostic messages use semicolon-space
+separators.
+
+These diagnostic decisions do not change the native error
+identity or underlying unwrap relationships.
+
+Public inspection helpers and diagnostic rendering have different
+contracts. Unchanged public signatures do not imply that every
+previous diagnostic behavior remains unchanged.
+
+Integration with `pkg/errors` v0.9.1 has been validated through
+a dedicated integration test module.
+
+Compatibility with other external providers is conditional on
+their supported method signatures and return values.
+Integration with `cockroachdb/errors` has not been validated.
+
+Changes to the diagnostic schema, resource limits, provider
+handling, or stack selection policy require an explicit
+compatibility assessment and relevant regression tests.
 
 ## Logging Contracts
 
@@ -312,10 +615,7 @@ The following details require explicit decisions during implementation.
 
 | Area | Decision |
 | ---- | -------- |
-| Attributes | Unnamed group deduplication |
-| Error trees | Branch traversal and attribute extraction |
-| Error rendering | Reserved keys and structured cause representation |
-| Stack traces | Capture policy, external providers, and path privacy |
+| Stack traces | Optional path sanitization and configurable capture policy |
 | Logger factory | Empty sink configuration and initialization failure handling |
 | Cleanup | Error persistence and behavior after closure |
 | File sinks | Buffering, rotation, retention, and durability |

@@ -17,6 +17,11 @@ type attrError interface {
 // are included, but its independent child branches are not merged.
 //
 // Traversal is bounded and does not modify the underlying errors.
+// The returned slice is independent of the source attribute slices;
+// arbitrary nested values are not deeply copied.
+//
+// Direct extraction does not apply the structured renderer's
+// reserved-key filtering or attribute capture budgets.
 func Attrs(err error) []slog.Attr {
 	var groups [][]slog.Attr
 

@@ -7,13 +7,16 @@ import (
 )
 
 // MultiError holds an ordered list of non-nil errors collected from a batch
-// operation or multi-field validation. It implements error, slog.LogValuer,
-// and Unwrap() []error so that errors.Is and errors.As traverse all children.
+// operation or multi-field validation.
+//
+// It implements error, slog.LogValuer, and Unwrap() []error.
+// Nested multi-error structures retain their identity and order.
 type MultiError struct {
 	errs []error
 }
 
 // Join collects non-nil errors into a single MultiError.
+// It preserves child identity, order, and nested aggregate structure.
 // Returns nil if every input is nil, so callers can do:
 //
 //	if joined := errx.Join(errs...); joined != nil { ... }
@@ -39,16 +42,18 @@ func (m *MultiError) Error() string {
 	return strings.Join(msgs, "; ")
 }
 
-// Unwrap returns the list of child errors so that errors.Is and errors.As
-// can traverse all of them (Go 1.20+ multi-error unwrap contract).
+// Unwrap returns a defensive copy of the child error slice so that
+// errors.Is and errors.As can traverse the underlying errors.
 func (m *MultiError) Unwrap() []error {
 	return slices.Clone(m.errs)
 }
 
-// LogValue serializes the error list as an indexed slog group.
-// Each child appears under a numeric key ("0", "1", ...).
-// Children that implement slog.LogValuer (e.g. *errx.Error) are rendered
-// with their full structured output; plain errors render as their message string.
+// LogValue returns a bounded, branch-aware diagnostic representation.
+// Captured children retain their numeric branch indices and independent contexts.
+// Plain leaf errors without structured context render as message strings.
+//
+// Rendering does not delegate to arbitrary external LogValuer or JSON
+// marshaler implementations for error-tree nodes.
 func (m *MultiError) LogValue() slog.Value {
 	return renderErrorTree(m)
 }

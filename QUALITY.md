@@ -268,13 +268,21 @@ been implemented and validated.
 
 ## Outstanding Validation
 
-- Native Windows and macOS execution.
-- GitHub Actions execution and platform matrix.
-- Separate example module validation.
+- Native Windows AMD64, Linux ARM64, and macOS ARM64 execution.
+- Hosted GitHub Actions acceptance of the current implementation.
 - Explicit logger initialization and cleanup failure tests.
 - Concurrent sink lifecycle tests.
 - Forced HTTP example shutdown with active handlers.
-- Reproducible performance benchmarks.
+- File sink integration and lifecycle acceptance.
+- Stack path privacy and optional sanitization policy.
+- Reassessment of known module-level vulnerabilities before release.
+
+Separate example and integration module validation is included in
+the canonical local quality gates.
+
+Reproducible attribute merge and structured error performance
+benchmarks have been executed. Further performance validation
+remains subject to future implementation changes and release scope.
 
 The baseline must be reassessed before release and after material
 architecture, dependency, or toolchain changes.
@@ -585,3 +593,392 @@ Error tree traversal, external stack providers, stack capture policy,
 and structured rendering remain subject to GLX-05.7 and GLX-05.8.
 
 Native cross-platform acceptance remains pending.
+
+### GLX-05.7 Error Architecture and Rendering
+
+Local implementation and focused performance acceptance completed
+on 2026-12-11.
+
+The implementation preserves native Go error composition and public
+function signatures while introducing bounded, branch-aware diagnostic
+rendering.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the normative rendering,
+ownership, compatibility, resource-bound, and provider contracts.
+
+#### Implementation Milestones
+
+| Revision | Scope |
+| -------- | ----- |
+| `15c60d3` | Bounded error-tree traversal |
+| `6ad44a5` | Branch-local attribute context selection |
+| `10f51c6` | External stack normalization and selection |
+| `e0eee61` | Standalone example and integration module verification |
+| `9168d0d` | Bounded branch-aware error rendering |
+| `f1d791e` | Reusable benchmark and profiling infrastructure |
+| `859eb7a` | Structured rendering allocation optimizations |
+
+These are locally validated implementation checkpoints.
+Hosted cross-platform acceptance remains separate.
+
+#### Structured Error Finding Resolution
+
+| Finding | Status | Resolution or remaining limitation |
+| ------- | ------ | ---------------------------------- |
+| ER-01 | Resolved | Bounded branch-aware error-tree inspection. |
+| ER-02 | Mitigated | Structural snapshots avoid repeated provider traversal during rendering; context selection still has processing costs. |
+| ER-03 | Mitigated | External stack method signatures and return representations are validated; provider execution remains a trust boundary. |
+| ER-04 | Resolved | Explicit supported stack representations and unsupported stack handling. |
+| ER-05 | Resolved | Defensive attribute slice ownership retained. |
+| ER-06 | Resolved | Defensive stack slice ownership retained. |
+| ER-07 | Assessed | Construction and rendering performance measured using reproducible benchmarks. |
+| ER-08 | Open | Stack paths may expose filesystem or build information; sanitization policy remains open. |
+| ER-09 | Deferred | Fixed capture and normalization limits retained; configurability is outside the current scope. |
+| ER-10 | Resolved | Unified stack inspection, normalization, selection, and diagnostic representation. |
+| ER-11 | Resolved | Explicit shared linear context with independent branch isolation. |
+| ER-12 | Resolved | Defensive multi-error child slice ownership retained. |
+| ER-13 | Resolved | Construction-origin-aware diagnostic cause selection. |
+| ER-14 | Resolved | Stack selection respects independent linear diagnostic contexts. |
+| ER-15 | Mitigated | Reserved static keys are filtered; arbitrary dynamically resolved attributes remain a trust boundary. |
+| ER-16 | Accepted | Repeated context in nested causes is retained as part of the diagnostic representation. |
+| ER-17 | Mitigated | Snapshot-based rendering and measured allocation reductions; no universal linear-complexity guarantee. |
+| ER-18 | Resolved | Explicit traversal, message, attribute, and normalized stack bounds. |
+| ER-19 | Resolved | Ordered nested multi-error composition and rendering documented. |
+| ER-20 | Resolved | Unified provider contract with dedicated pkg/errors integration tests. |
+
+Resolved findings refer to the documented implementation contracts.
+They do not imply that arbitrary external error implementations
+are sandboxed or that all diagnostic resource consumption is bounded
+by a single global byte or time limit.
+
+#### Behavioral Validation
+
+The local regression suite validates:
+
+- Native Go error identity, wrapping, and inspection.
+- Defensive slice ownership and independent enrichment.
+- Bounded traversal of linear and multi-error structures.
+- Comparable and non-comparable cyclic error structures.
+- Independent rendering of shared children in separate branches.
+- Preservation of captured numeric branch indices.
+- Shared linear attribute precedence and branch isolation.
+- Native and supported external stack normalization.
+- Unsupported stack presence and diagnostic representation.
+- Construction-origin-aware diagnostic causes.
+- Typed-nil diagnostic handling.
+- Static reserved-key filtering.
+- Local and global attribute capture limits.
+- Attribute group depth and diagnostic message limits.
+- Root-level incomplete rendering diagnostics.
+- Concurrent rendering of shared immutable error structures.
+- Rendering through the standard slog JSON handler.
+
+The renderer does not automatically delegate error-tree node
+representation to external LogValuer or JSON marshaler implementations.
+
+Arbitrary values within user attributes remain subject to the
+selected logging handler's own resolution and serialization behavior.
+
+#### External Library Integration
+
+Integration with pkg/errors v0.9.1 was validated using actual library
+errors in an isolated Go test module.
+
+The integration tests cover normalized origin frames, linear
+enrichment, native wrapping, error inspection, and structured JSON
+stack output.
+
+Standalone modules are validated through
+[scripts/verify-external-modules.sh](scripts/verify-external-modules.sh).
+
+The external dependency remains outside the main library module.
+
+Compatibility with cockroachdb/errors has not been validated.
+
+#### Reproducible Benchmark Infrastructure
+
+Performance tooling is documented in
+[benchmark/README.md](benchmark/README.md).
+
+The infrastructure provides:
+
+- Identical benchmark fixtures across compared revisions.
+- Isolated Git worktrees and alternating measurement rounds.
+- Median execution time and allocation analysis.
+- CPU and allocation profiling.
+- Diagnostic JSON output comparisons.
+- Generated measurement artifacts outside version control.
+- Seven deterministic Python analysis tests integrated into the
+  infrastructure quality gate.
+
+Python 3 is supplied by the canonical Nix development toolchain.
+No additional Go modules or Python packages are required.
+
+Routine CI validates the benchmark source and tooling rather than
+executing the full performance measurement matrix.
+
+#### Rendering Baseline Assessment
+
+The original renderer at revision e0eee61 was compared with the
+bounded branch-aware renderer at revision 9168d0d.
+
+| Scenario | Metric | Original | Branch-aware |
+| -------- | ------ | -------: | -----------: |
+| LogValue/Linear/Depth32 | ns/op | 381896 | 172767 |
+| LogValue/Linear/Depth32 | B/op | 260384 | 220808 |
+| LogValue/Linear/Depth32 | allocs/op | 2411 | 725 |
+| LogValue/Attrs/Count64 | ns/op | 12881 | 17260 |
+| LogValue/Attrs/Count64 | B/op | 17192 | 26272 |
+| LogValue/Attrs/Count64 | allocs/op | 45 | 59 |
+
+The branch-aware renderer improved deep linear rendering but
+introduced additional costs for attribute-rich error contexts.
+
+Multi-error rendering before and after the architecture change
+was not uniformly equivalent in diagnostic completeness.
+
+The original renderer could leave child representation to the
+logging handler. The new renderer captures independent structured
+branch diagnostics directly.
+
+For the nested aggregate fixture, the output comparison reported:
+
+| Structural measure | Original | Branch-aware |
+| ------------------ | -------: | -----------: |
+| Indexed branches | 2 | 10 |
+| Message fields | 2 | 10 |
+| Cause fields | 1 | 2 |
+| Stack traces | 2 | 10 |
+| Stack frames | 8 | 48 |
+
+Serialized byte counts were sensitive to temporary worktree paths.
+
+The increased nested aggregate cost must therefore be interpreted
+in the context of additional diagnostic output rather than as an
+isolated regression in equivalent JSON encoding.
+
+#### Allocation and Profiling Assessment
+
+CPU and allocation profiles identified several principal costs:
+
+| Area | Finding |
+| ---- | ------- |
+| Attribute capture | Incremental growth of captured attribute slices |
+| Attribute filtering | Temporary filtered slices and subsequent output copying |
+| Context selection | Repeated merging of nested linear contexts |
+| Stack representation | Allocation of structured stack frame values |
+| Structural snapshot | Per-render structural capture and diagnostic storage |
+
+Targeted optimizations were selected according to measured costs
+and implementation complexity.
+
+No pooling, global cache, or additional runtime dependency was
+introduced.
+
+#### Targeted Optimization Decisions
+
+| Optimization | Decision |
+| ------------ | -------- |
+| OPT-01: Bounded slice preallocation | Implemented |
+| OPT-02: Direct attribute appending | Implemented |
+| OPT-03: Context merge optimization | Not required for current acceptance |
+| OPT-04: Stack representation changes | Deferred |
+| OPT-05: Snapshot optimization | Not required for current acceptance |
+
+OPT-01 preallocates attribute capture slices within the existing
+local and global capture budgets.
+
+OPT-02 appends filtered user attributes directly to the rendering
+output and preallocates bounded output slices.
+
+The optimizations retain branch isolation, attribute ordering,
+reserved-key filtering, defensive ownership, and diagnostic output.
+
+Three additional tests validate direct attribute appending,
+destination preservation, reserved attributes, and empty input.
+
+Further optimizations were not pursued after the measured allocation
+targets were exceeded.
+
+#### Final Performance Acceptance
+
+The final comparison used the following revisions:
+
+- Before: f1d791e.
+- After: 859eb7a.
+
+Measurement environment:
+
+| Parameter | Value |
+| --------- | ----- |
+| Platform | Linux AMD64 |
+| CPU | Intel Xeon Platinum 8370C |
+| Go | 1.26.12 |
+| Python | 3.13.18 |
+| GOMAXPROCS | 1 |
+| Benchmark CPU | 1 |
+| Duration | 500 ms per benchmark |
+| Repetitions | 5 per revision |
+| Measurement order | Alternating revisions |
+| Benchmark scenarios | 43 |
+| Total measurement records | 430 |
+
+The benchmark matrix includes error construction, context extraction,
+direct LogValue rendering, and full JSON handler rendering.
+
+##### Direct LogValue Rendering
+
+| Scenario | B/op before | B/op after | Change |
+| -------- | ----------: | ---------: | -----: |
+| Simple/New | 2664 | 2616 | -1.8% |
+| Simple/Wrap | 3240 | 3080 | -4.9% |
+| Simple/With | 2992 | 2816 | -5.9% |
+| Linear/Depth4 | 8016 | 6256 | -22.0% |
+| Linear/Depth8 | 20552 | 13800 | -32.9% |
+| Linear/Depth16 | 65064 | 41096 | -36.8% |
+| Linear/Depth32 | 220808 | 144232 | -34.7% |
+| Multi/Width2 | 8464 | 7600 | -10.2% |
+| Multi/Width8 | 31264 | 27808 | -11.1% |
+| Multi/Width32 | 126176 | 112352 | -11.0% |
+| Multi/Nested | 40464 | 36656 | -9.4% |
+| Attrs/Count4 | 3976 | 3128 | -21.3% |
+| Attrs/Count16 | 9440 | 6128 | -35.1% |
+| Attrs/Count64 | 26272 | 17328 | -34.0% |
+
+##### JSON Rendering
+
+| Scenario | B/op before | B/op after | Change |
+| -------- | ----------: | ---------: | -----: |
+| Simple/New | 3832 | 3784 | -1.3% |
+| Simple/Wrap | 4408 | 4248 | -3.6% |
+| Simple/With | 4160 | 3984 | -4.2% |
+| Linear/Depth4 | 9410 | 7649 | -18.7% |
+| Linear/Depth8 | 21948 | 15195 | -30.8% |
+| Linear/Depth16 | 66472 | 42499 | -36.1% |
+| Linear/Depth32 | 306486 | 229897 | -25.0% |
+| Multi/Width2 | 11202 | 10338 | -7.7% |
+| Multi/Width8 | 42077 | 38620 | -8.2% |
+| Multi/Width32 | 323142 | 309314 | -4.3% |
+| Multi/Nested | 53521 | 49712 | -7.1% |
+| Attrs/Count4 | 5145 | 4296 | -16.5% |
+| Attrs/Count16 | 10610 | 7297 | -31.2% |
+| Attrs/Count64 | 27445 | 18499 | -32.6% |
+
+##### Allocation Target Acceptance
+
+| Scenario | Target B/op | Measured B/op | Result |
+| -------- | ----------: | ------------: | ------ |
+| LogValue/Simple/New | 2664 | 2616 | Pass |
+| LogValue/Attrs/Count64 | 21017 | 17328 | Pass |
+| LogValue/Linear/Depth32 | 176646 | 144232 | Pass |
+
+All 28 rendering scenarios reduced median allocated bytes and
+allocation counts.
+
+All 15 construction and context extraction scenarios retained
+their previous median allocation costs.
+
+No allocation regression was observed in the 43 measured scenarios.
+
+##### Execution Time Assessment
+
+| Scenario | ns/op before | ns/op after | Change |
+| -------- | -----------: | ----------: | -----: |
+| LogValue/Attrs/Count64 | 18583 | 13552 | -27.1% |
+| LogValue/Linear/Depth32 | 173920 | 135607 | -22.0% |
+| JSON/Attrs/Count64 | 31139 | 26040 | -16.4% |
+| JSON/Linear/Depth32 | 290982 | 231721 | -20.4% |
+
+Eleven scenarios showed complete separation of observed execution
+time ranges in favor of the optimized revision.
+
+All scenarios with increased median execution times retained
+overlapping observed time ranges.
+
+No material timing regression was established by this measurement.
+
+The observed ranges do not constitute a formal statistical
+significance test.
+
+Allocated bytes per operation describe allocation volume rather
+than retained memory, peak memory, or total process memory.
+
+The measurements are environment-specific and do not establish
+universal throughput, latency, or scaling guarantees.
+
+#### Diagnostic Output Equivalence
+
+All 14 rendering fixtures were compared between f1d791e and 859eb7a.
+
+The comparison normalized only the outer log timestamp and
+temporary worktree prefixes in stack source paths.
+
+The normalized JSON representations retained messages, attribute
+values, field ordering, causes, branch indices, stack functions,
+stack line numbers, and diagnostic fields.
+
+The comparison rejected duplicate JSON object keys in the measured
+fixtures.
+
+| Assessment | Result |
+| ---------- | ------ |
+| Rendering fixtures | 14 |
+| Equivalent normalized outputs | 14 |
+| Failed comparisons | 0 |
+
+This confirms diagnostic output equivalence for the measured
+optimization fixtures.
+
+It does not establish universal equivalence for arbitrary external
+providers, mutable attribute values, or dynamic LogValuer output.
+
+#### Integrated Local Validation
+
+The complete canonical quality gate passed at implementation
+revision 859eb7a, with validation performed before the local commit.
+
+| Quality gate | Result |
+| ------------ | ------ |
+| Infrastructure | Pass |
+| Formatting | Pass |
+| Code | Pass |
+| Tests | Pass |
+| Security | Pass |
+| Documentation | Pass |
+
+The complete gate finished in 49 seconds.
+
+Additional validation results:
+
+| Assessment | Result |
+| ---------- | ------ |
+| Total statement coverage | 95.4% |
+| Extended lint issues | 0 |
+| Python tooling tests | 7 passed |
+| Reachable Go vulnerabilities | 0 |
+| Package-level vulnerabilities | 0 |
+| Module-level vulnerability findings | 1 |
+| Dependency pin changes during optimization | None |
+
+These results describe the validated implementation checkpoint.
+The final documentation changes require their own integrated gate.
+
+#### Remaining Limitations
+
+- Native Windows AMD64, Linux ARM64, and macOS ARM64 acceptance
+  remains pending for the current implementation.
+- The module-level vulnerability finding remains subject to
+  reassessment and a future toolchain decision.
+- Stack path privacy and optional sanitization remain open.
+- Maximum-depth nested attribute group performance has not been
+  measured as a separate benchmark matrix.
+- External provider execution is not sandboxed.
+- Dynamic user attributes may exceed the renderer's static
+  capture and reserved-key contracts.
+- Compatibility with additional external error libraries requires
+  explicit validation.
+
+The local structured error implementation and performance targets
+are accepted for the measured scope.
+
+This checkpoint does not constitute overall release acceptance.

@@ -10,6 +10,8 @@ import (
 	"github.com/DaniDeer/go-logx/attr"
 )
 
+// StackFrame describes a diagnostic source location.
+// File and Function may contain sensitive build or filesystem details.
 type StackFrame struct {
 	Function string `json:"function"`
 	File     string `json:"file"`
@@ -28,6 +30,8 @@ const (
 	originWith
 )
 
+// Error wraps an underlying Go error with structured diagnostic context.
+// Its LogValue method provides bounded, branch-aware rendering.
 type Error struct {
 	err    error
 	attrs  []slog.Attr
@@ -35,6 +39,10 @@ type Error struct {
 	origin errorOrigin
 }
 
+// New creates a structured error with a message, attributes, and
+// captured stack information.
+//
+// Arguments follow the attribute conventions of attr.Args.
 func New(msg string, args ...any) error {
 	return &Error{
 		err:    errors.New(msg),
@@ -44,6 +52,11 @@ func New(msg string, args ...any) error {
 	}
 }
 
+// Wrap adds message context and attributes while preserving the
+// underlying error for native Go error inspection.
+//
+// Wrap returns nil if err is nil. A stack is captured only when
+// no existing stack is detected in the inspected shared linear context.
 func Wrap(err error, msg string, args ...any) error {
 	if err == nil {
 		return nil
@@ -62,6 +75,10 @@ func Wrap(err error, msg string, args ...any) error {
 	}
 }
 
+// With adds attributes without changing the underlying error message.
+//
+// With returns nil if err is nil. It uses the same stack capture
+// policy as Wrap and does not modify the original error.
 func With(err error, args ...any) error {
 	if err == nil {
 		return nil
@@ -116,20 +133,24 @@ func hasStack(err error) bool {
 	return found
 }
 
+// Error returns the underlying error message.
 func (e *Error) Error() string {
 	return e.err.Error()
 }
 
+// Unwrap returns the underlying error for native Go error inspection.
 func (e *Error) Unwrap() error {
 	return e.err
 }
 
+// Attrs returns a defensive copy of this error's own attribute slice.
+// Mutable values stored within attributes are not deeply copied.
 func (e *Error) Attrs() []slog.Attr {
 	return slices.Clone(e.attrs)
 }
 
-// StackFrames returns the stack frames captured for this error.
-// It satisfies the stackProvider interface.
+// StackFrames returns a defensive copy of the stack frames
+// captured for this error, rather than a stack selected from its causes.
 func (e *Error) StackFrames() []StackFrame {
 	return slices.Clone(e.stack)
 }

@@ -1,5 +1,6 @@
 package errx
 
+// StackTrace returns the same defensive frame copy as StackFrames.
 func (e *Error) StackTrace() []StackFrame {
 	return e.StackFrames()
 }
