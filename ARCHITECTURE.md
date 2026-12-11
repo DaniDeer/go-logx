@@ -103,24 +103,38 @@ propagate, report, or terminate an operation.
 
 ### Argument Processing
 
-The Args function should follow native slog argument-processing
-semantics, including mixed slog attributes and key/value pairs.
+Args follows native slog argument-processing semantics for mixed
+slog attributes and key/value pairs.
 
-Malformed arguments must be represented consistently with slog.
+Malformed arguments are represented by an attribute with the key
+`!BADKEY` and the original argument as its value.
+
+Compatibility is validated against the native slog record boundary.
+Args does not perform deduplication or resolve LogValuer values.
 
 ### Groups and Merging
 
-Groups use native slog group values.
+Groups use native slog group values. Group construction preserves
+the supplied attribute structure and does not perform deduplication.
 
-Attribute merging must preserve deterministic ordering and
-first-wins precedence for duplicate keys.
+Attribute merging follows these contracts:
 
-Named groups are not recursively merged by default.
+- Preserve input order and first-wins precedence for duplicate keys.
+- Treat named, non-empty groups as atomic attributes.
+- Do not recursively merge the contents of named groups.
+- Process unnamed groups inline at the current deduplication level.
+- Recursively process nested unnamed groups at that same level.
+- Ignore directly empty groups without reserving their keys.
+- Treat empty keys on ordinary attributes as regular keys.
+- Preserve all input slices without modification.
+- Return an independently owned outer attribute slice.
+- Do not deeply copy arbitrary values or resolve LogValuer values.
 
-Input slices must not be modified.
+Deduplication operates on the supplied attribute representation,
+not on dynamically resolved or fully rendered log output.
 
-The treatment of unnamed groups requires an explicit contract
-before changing the existing deduplication behavior.
+Merge processes input slices directly using shared deduplication
+state without constructing an intermediate combined slice.
 
 ## Structured Error Contracts
 

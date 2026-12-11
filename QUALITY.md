@@ -456,3 +456,67 @@ The overall coverage target has been reached. Individual package
 targets and outstanding functional acceptance criteria remain applicable.
 
 No production implementation was changed during this checkpoint.
+
+### GLX-05.4 Attribute Handling and Deduplication
+
+Local implementation and integrated acceptance completed on 2026-12-11.
+
+| Finding | Status | Resolution |
+| ------- | ------ | ---------- |
+| AT-01 | Resolved | Corrected malformed argument documentation. |
+| AT-02 | Resolved | Native slog record compatibility tests. |
+| AT-03 | Resolved | Native group construction compatibility tests. |
+| AT-04 | Resolved | Direct merge with shared deduplication state. |
+| DD-01 | Resolved | Explicit first-wins and atomic named group contracts. |
+| DD-02 | Resolved | Transparent processing of unnamed groups. |
+
+#### Behavioral Validation
+
+- Twelve native slog argument compatibility cases passed.
+- Seven native group compatibility cases passed.
+- Twelve merge contract cases passed.
+- Seven previously failing merge contracts were corrected.
+- Independent result slice ownership was validated.
+- Direct internal deduplication tests passed.
+- Three race-enabled regression runs passed for attr, errx, and dedup.
+- All six integrated quality gates passed in 40 seconds.
+- No new dependencies or public API signature changes were introduced.
+
+#### Merge Performance
+
+Benchmarks were executed on Linux AMD64 using Go 1.26.12,
+one logical processor, five repetitions, and a 500 ms benchmark duration.
+
+The following table reports median execution times and measured
+allocation statistics.
+
+| Scenario | ns/op before | ns/op after | B/op before | B/op after | Allocs before | Allocs after |
+| -------- | -----------: | ----------: | ----------: | ---------: | ------------: | -----------: |
+| Empty | 17.51 | 15.22 | 0 | 0 | 0 | 0 |
+| SingleGroup | 312.8 | 187.7 | 256 | 128 | 2 | 1 |
+| DisjointGroups | 461.2 | 245.5 | 400 | 160 | 3 | 1 |
+| OverlappingGroups | 554.4 | 290.2 | 608 | 240 | 3 | 1 |
+| InlineGroups | 597.9 | 420.3 | 608 | 368 | 4 | 2 |
+| MultipleErrorLayers | 2398 | 1401 | 3352 | 1480 | 8 | 4 |
+
+Direct merging eliminates intermediate attribute slice construction.
+
+For the multiple error layers scenario:
+
+- Median execution time decreased by approximately 41.6%.
+- Allocated bytes decreased by approximately 55.8%.
+- Allocations decreased by 50%.
+
+These measurements describe the executed benchmark environment
+and do not establish universal performance guarantees.
+
+#### Updated Coverage
+
+- All attr production functions achieved 100% statement coverage.
+- All internal deduplication functions achieved 100% statement coverage.
+- Overall library statement coverage increased from 92.9% to 93.7%.
+
+Native cross-platform acceptance remains pending.
+
+The outstanding GLX-06 file sink integration and deferred LF-01
+acceptance tests remain release blockers.

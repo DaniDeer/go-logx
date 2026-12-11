@@ -6,14 +6,15 @@ import (
 	"github.com/DaniDeer/go-logx/internal/dedup"
 )
 
-// Merge merges multiple attr slices. Outermost attrs take precedence.
-// For example, if the same key appears in multiple groups, the value from the first group will be used.
+// Merge combines attribute slices in input order.
+// The first occurrence of a key wins.
+//
+// Unnamed groups are processed inline at the current level.
+// Empty groups are ignored. Named, non-empty groups are treated as atomic
+// attributes and are not recursively merged.
+//
+// Input slices are not modified. The returned outer slice is independent;
+// nested values are not deeply copied or resolved.
 func Merge(groups ...[]slog.Attr) []slog.Attr {
-	var merged []slog.Attr
-
-	for _, group := range groups {
-		merged = append(merged, group...)
-	}
-
-	return dedup.Attrs(merged)
+	return dedup.Merge(groups...)
 }
