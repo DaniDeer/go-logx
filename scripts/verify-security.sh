@@ -16,4 +16,7 @@ echo "=== Windows vulnerability analysis ==="
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
     GOFLAGS=-mod=readonly govulncheck ./...
 
+echo "=== External module verification ==="
+"$ROOT/scripts/verify-external-modules.sh" security
+
 echo "All Go vulnerability checks passed."

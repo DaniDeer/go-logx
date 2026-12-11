@@ -28,4 +28,7 @@ golangci-lint config verify
 echo "=== Extended linting ==="
 golangci-lint run
 
+echo "=== External module verification ==="
+"$ROOT/scripts/verify-external-modules.sh" code
+
 echo "All Go code checks passed."

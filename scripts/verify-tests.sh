@@ -45,4 +45,7 @@ go tool cover \
     -o "$COVERAGE_DIR/index.html"
 
 echo "Coverage reports: $COVERAGE_DIR"
+echo "=== External module verification ==="
+"$ROOT/scripts/verify-external-modules.sh" tests
+
 echo "All Go test checks passed."

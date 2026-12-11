@@ -38,7 +38,11 @@ func main() {
 		slog.Error("failed to create logger", "error", err)
 		os.Exit(1)
 	}
-	defer cleanup()
+	defer func() {
+		if err := cleanup(); err != nil {
+			slog.Error("failed to clean up logger", "error", err)
+		}
+	}()
 
 	if err := fetchUser("u-42"); err != nil {
 		logger.Error("request failed", slog.Any("error", err))

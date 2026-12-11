@@ -35,4 +35,7 @@ go test -mod=readonly \
     -timeout=90s \
     ./...
 
+echo "=== External module verification ==="
+"$ROOT/scripts/verify-external-modules.sh" native
+
 echo "All native platform checks passed."
