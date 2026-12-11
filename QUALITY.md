@@ -268,8 +268,6 @@ been implemented and validated.
 
 ## Outstanding Validation
 
-- Native Windows AMD64, Linux ARM64, and macOS ARM64 execution.
-- Hosted GitHub Actions acceptance of the current implementation.
 - Explicit logger initialization and cleanup failure tests.
 - Concurrent sink lifecycle tests.
 - Forced HTTP example shutdown with active handlers.
@@ -619,7 +617,7 @@ ownership, compatibility, resource-bound, and provider contracts.
 | `859eb7a` | Structured rendering allocation optimizations |
 
 These are locally validated implementation checkpoints.
-Hosted cross-platform acceptance remains separate.
+Hosted cross-platform acceptance is recorded below.
 
 #### Structured Error Finding Resolution
 
@@ -963,10 +961,34 @@ Additional validation results:
 These results describe the validated implementation checkpoint.
 The final documentation changes require their own integrated gate.
 
+#### Hosted Cross-platform Acceptance
+
+Hosted acceptance completed successfully on 2026-12-11.
+
+Accepted revision: `dcdec7d140f79a3e7f365b904cb384810d9f14fb`.
+
+Evidence: [GitHub Actions CI run 48824294865](https://github.com/DaniDeer/go-logx/actions/runs/48824294865).
+
+| Platform or gate | Result |
+| ---------------- | ------ |
+| Canonical Quality Gate (Linux AMD64) | Pass |
+| Native Linux ARM64 | Pass |
+| Native macOS ARM64 | Pass |
+| Native Windows AMD64 | Pass |
+
+All four hosted CI jobs completed successfully.
+
+The final local documentation quality gate also passed all six
+canonical checks in 51 seconds.
+
+GLX-05.7 implementation, documentation, performance assessment,
+and native cross-platform acceptance are complete.
+
+These results apply to the accepted revision and do not constitute
+overall release acceptance.
+
 #### Remaining Limitations
 
-- Native Windows AMD64, Linux ARM64, and macOS ARM64 acceptance
-  remains pending for the current implementation.
 - The module-level vulnerability finding remains subject to
   reassessment and a future toolchain decision.
 - Stack path privacy and optional sanitization remain open.
