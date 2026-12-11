@@ -55,6 +55,9 @@
           gh
           jq
 
+          # Benchmark tooling
+          python3
+
           # Quality assurance
           markdownlint-cli2
           lychee

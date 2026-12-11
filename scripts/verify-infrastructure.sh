@@ -61,6 +61,23 @@ if ((${#shell_files[@]} > 0)); then
     shfmt -i 4 -ci -d "${shell_files[@]}"
 fi
 
+echo "=== Python benchmark tooling ==="
+
+python3 --version
+
+python3 -B - <<'EOF'
+import ast
+from pathlib import Path
+
+for path in sorted(Path("benchmark").glob("*.py")):
+    ast.parse(
+        path.read_text(encoding="utf-8"),
+        filename=str(path),
+    )
+EOF
+
+python3 -B -m unittest discover -s benchmark -p 'test_*.py' -v
+
 echo "=== GitHub Actions validation ==="
 
 if [[ -d .github/workflows ]] &&
