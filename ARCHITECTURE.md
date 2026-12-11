@@ -173,10 +173,22 @@ Linear error chains use outermost attribute precedence.
 Attribute extraction must not combine unrelated branches into
 a misleading shared context.
 
-Accessor methods returning slices should provide defensive copies.
+Error.Attrs, Error.StackFrames, Error.StackTrace, and
+MultiError.Unwrap return defensive copies of their slices.
+
+Join preserves the order and identity of non-nil child errors.
+Nested multi-error structures are preserved rather than flattened.
+
+Enrichment creates independent error wrappers without modifying
+the underlying error objects.
+
+Concurrent inspection and enrichment of shared errx error objects
+are supported when the underlying errors and contained values
+are themselves safe for concurrent access.
 
 Arbitrary mutable values stored inside attributes are not
-implicitly deep-copied.
+implicitly deep-copied. Defensive slice ownership does not imply
+transitive immutability or synchronization of external objects.
 
 ### Stack Traces
 

@@ -548,3 +548,40 @@ Context propagation does not own logger resources.
 Resource lifecycle acceptance remains part of GLX-06.
 
 Native cross-platform acceptance remains pending.
+
+### GLX-05.6 Structured Error Contracts
+
+Local implementation and focused acceptance completed on 2026-12-11.
+
+| Finding | Status | Resolution |
+| ------- | ------ | ---------- |
+| ER-05 | Resolved | Defensive attribute slice ownership. |
+| ER-06 | Resolved | Defensive stack frame and stack trace ownership. |
+| ER-12 | Resolved | Defensive multi-error child slice ownership. |
+| ER-19 | Resolved | Ordered nested error composition documented and tested. |
+
+#### Behavioral Validation
+
+- Four previously failing ownership acceptance tests passed.
+- Four native Go error compatibility tests passed.
+- Five enrichment and composition contract tests passed.
+- Native errors.Is, errors.As, and errors.Unwrap behavior was preserved.
+- Mixed native and structured error chains were validated.
+- Nested multi-error branches retained their identity and order.
+- Independent enrichment preserved the original error attributes.
+- Outermost attribute and inline group precedence were validated.
+- Caller-owned input slices remained independent of joined errors.
+- Concurrent enrichment passed 100 race-enabled repetitions.
+- The concurrent stress test validated 102,400 enrichments.
+- No data races were detected during the executed stress tests.
+- No new dependencies or public API signature changes were introduced.
+
+Defensive copying uses the Go standard library slices.Clone function.
+
+Concurrent access guarantees depend on the safety of underlying
+external errors and arbitrary values stored inside attributes.
+
+Error tree traversal, external stack providers, stack capture policy,
+and structured rendering remain subject to GLX-05.7 and GLX-05.8.
+
+Native cross-platform acceptance remains pending.

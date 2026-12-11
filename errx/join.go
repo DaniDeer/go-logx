@@ -3,10 +3,11 @@ package errx
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 )
 
-// MultiError holds a flat list of non-nil errors collected from a batch
+// MultiError holds an ordered list of non-nil errors collected from a batch
 // operation or multi-field validation. It implements error, slog.LogValuer,
 // and Unwrap() []error so that errors.Is and errors.As traverse all children.
 type MultiError struct {
@@ -42,7 +43,7 @@ func (m *MultiError) Error() string {
 // Unwrap returns the list of child errors so that errors.Is and errors.As
 // can traverse all of them (Go 1.20+ multi-error unwrap contract).
 func (m *MultiError) Unwrap() []error {
-	return m.errs
+	return slices.Clone(m.errs)
 }
 
 // LogValue serializes the error list as an indexed slog group.

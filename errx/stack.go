@@ -1,7 +1,7 @@
 package errx
 
 func (e *Error) StackTrace() []StackFrame {
-	return e.stack
+	return e.StackFrames()
 }
 
 func stackAttrs(stack []StackFrame) any {

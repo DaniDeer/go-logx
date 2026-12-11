@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"github.com/DaniDeer/go-logx/attr"
 )
@@ -152,13 +153,13 @@ func (e *Error) Unwrap() error {
 }
 
 func (e *Error) Attrs() []slog.Attr {
-	return e.attrs
+	return slices.Clone(e.attrs)
 }
 
 // StackFrames returns the stack frames captured for this error.
 // It satisfies the stackProvider interface.
 func (e *Error) StackFrames() []StackFrame {
-	return e.stack
+	return slices.Clone(e.stack)
 }
 
 func callers(skip int) []StackFrame {
