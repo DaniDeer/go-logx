@@ -659,3 +659,9 @@ See the [CI workflow](.github/workflows/ci.yml) for the implementation.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for architectural principles
 and target behavioral contracts.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+Third-party dependencies remain subject to their respective licenses.
