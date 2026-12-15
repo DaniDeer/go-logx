@@ -18,5 +18,6 @@ The repository [README](https://github.com/DaniDeer/go-logx#readme) is the quick
 
 The current release uses the repository's transitional Lumberjack-backed file sink. The architecture and qualification records describe its current limitations and the separately planned backend integration. Do not infer future backend behavior from this site or from go-filesink documentation.
 
-The site uses a locally staged, version-pinned Mermaid runtime. Its upstream
-license and third-party notices are published under `third-party/`.
+The site uses a version-pinned Mermaid runtime packaged with the Zensical UI.
+Its upstream license and third-party notices are published under
+`third-party/`.

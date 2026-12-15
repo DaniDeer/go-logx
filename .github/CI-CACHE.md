@@ -23,11 +23,11 @@ qualification policy.
 
 The cached `/nix` store includes its Nix metadata. Nix evaluations using
 `path:$ROOT` snapshot workspace source into the store. A snapshot can include
-ignored or generated files that exist at evaluation time, including coverage,
-site output, and a temporarily staged Mermaid runtime. These are rebuilt and
-revalidated on each workflow; cached copies are not qualification evidence.
-The workflow does not intentionally cache workspace paths such as `dist/` or
-`site/` directly.
+ignored or generated files that exist at evaluation time, including coverage
+and generated site output (which contains the pinned Mermaid runtime after a
+site build). These are rebuilt and revalidated on each workflow; cached copies
+are not qualification evidence. The workflow does not intentionally cache
+workspace paths such as `dist/` or `site/` directly.
 
 The public checkout and generated artifacts are expected to contain no
 credentials. However, source snapshots can capture untracked or ignored files

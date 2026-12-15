@@ -20,16 +20,26 @@ The site source and its authoritative architecture and quality records are in
 the site locally with the pinned Zensical and local Mermaid runtime:
 
 ```sh
-./scripts/with-mermaid-runtime.sh \
-  nix run --no-update-lock-file "path:$PWD#zensical" -- \
-  serve --dev-addr 127.0.0.1:8000
+nix run --no-update-lock-file "path:$PWD#zensical" -- serve
 ```
 
-Mermaid diagrams are maintained in Markdown source. Keep the local runtime
-version, pinned Nix derivation, Zensical loader patch, staging helper,
-regression fixture, verification script, generated-site checks, and third-party
-license notices synchronized when updating it. Do not add a Mermaid CDN,
-Node.js, npm runtime install, or unpinned rendering tool.
+Mermaid diagrams are maintained in Markdown source. The pinned runtime is
+installed into the packaged Zensical UI assets and copied into the generated
+site; verification checks its exact bytes and notices. No source-tree staging
+or process wrapper is used.
+
+Run only one site-generating Zensical command (build, preview, or documentation
+verification) per checkout. They share the configured `site/` directory, and
+the build CLI has no output-directory option; concurrent commands can replace
+output another command is validating or serving. Use independent checkouts for
+parallel documentation work. Hosted jobs have separate workspaces.
+
+When updating Mermaid, change the pinned version and source hash, inspect the
+UI bundle for dynamically loaded chunks or assets, and update the versioned
+local loader URL, Nix package integration, verification script, documentation,
+and applicable notices in `docs/third-party/` together. Then run the canonical
+documentation checks and verify browser rendering with external network access
+blocked. Do not add a CDN dependency, Node.js toolchain, or alternate renderer.
 
 Dependabot opens review-gated updates for the Go modules and GitHub Actions.
 Review changes to the devcontainer image, Nix feature, Nix flake inputs, and

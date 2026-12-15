@@ -34,10 +34,11 @@
         let
           pkgs = mkPkgs system;
           goPkgs = import nixpkgs-go { inherit system; };
+          mermaidRuntime = pkgs.callPackage ./nix/mermaid-runtime.nix { };
         in
         {
-          zensical = goPkgs.callPackage ./nix/zensical.nix { };
-          mermaid-runtime = pkgs.callPackage ./nix/mermaid-runtime.nix { };
+          zensical = goPkgs.callPackage ./nix/zensical.nix { inherit mermaidRuntime; };
+          mermaid-runtime = mermaidRuntime;
         };
 
       toolchainPackages =

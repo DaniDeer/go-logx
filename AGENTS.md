@@ -95,7 +95,32 @@ infrastructure.
 - Keep diagrams as Mermaid source in Markdown and use the pinned local runtime;
   do not introduce a runtime CDN dependency.
 - Validate documentation with `scripts/verify-documentation.sh`, including
-  strict site generation and runtime staging cleanup.
+  strict site generation, local Mermaid runtime byte and notice verification,
+  and generated-site links.
+
+## Declarative-first engineering
+
+- DEC-01 — Prefer declarative Nix packages, derivations, configuration, and
+  native platform mechanisms over custom imperative infrastructure.
+- DEC-02 — Evaluate existing tool capabilities before implementing custom
+  orchestration.
+- DEC-03 — Prefer immutable build inputs, pinned dependencies, reproducible
+  environments, and deterministic outputs.
+- DEC-04 — Prefer isolated build environments and explicit resource ownership
+  over custom locking and synchronization.
+- DEC-05 — Keep shell scripts thin, focused, and maintainable. Use them
+  primarily for orchestration, verification, and integration where declarative
+  mechanisms are insufficient.
+- DEC-06 — Before introducing substantial imperative infrastructure, document
+  why simpler declarative or native alternatives are insufficient. Obtain
+  owner approval for material architectural complexity.
+- DEC-07 — Prefer reusable infrastructure patterns across repositories without
+  premature abstraction or unnecessary shared frameworks.
+
+These principles apply to engineering infrastructure, packaging,
+configuration, deployment, and automation. They do not prohibit necessary
+imperative production logic, deterministic regression tests, or focused
+verification scripts.
 
 ## Validation
 
@@ -122,7 +147,7 @@ Use focused quality gates during implementation:
 | `scripts/verify-code.sh` | Module integrity, build, vet, and lint |
 | `scripts/verify-tests.sh` | Regression, race detection, and coverage |
 | `scripts/verify-security.sh` | Go vulnerability analysis |
-| `scripts/verify-documentation.sh` | Markdown, local links, strict site build, Mermaid runtime, and generated-site links |
+| `scripts/verify-documentation.sh` | Markdown, local links, strict site build, Mermaid runtime bytes and notices, and generated-site links |
 | `scripts/verify-infrastructure.sh` | Nix, shell, Python tooling, and CI workflows |
 | `scripts/verify-all.sh` | Complete quality gate orchestration |
 | `scripts/verify-native.sh` | Native platform build, vet, and race tests |

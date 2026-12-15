@@ -12,7 +12,6 @@
 *.test
 *.test.exe
 /coverage.out
-/docs/assets/javascripts/mermaid-12.4.1.min.js
 
 # Generated logs
 *.log
