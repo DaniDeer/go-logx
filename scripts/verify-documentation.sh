@@ -68,10 +68,12 @@ if grep -Fq 'https://unpkg.com/mermaid@12/dist/mermaid.min.js' "$bundle"; then
     exit 1
 fi
 
+source_diagram_count="$(grep -Rho '^```mermaid[[:space:]]*$' "$ROOT/docs" \
+    --include='*.md' | wc -l | tr -d ' ')"
 diagram_count="$(grep -Rho '<pre class="mermaid"><code>' "$ROOT/site" \
     --include='*.html' | wc -l | tr -d ' ')"
-if [[ "$diagram_count" != "1" ]]; then
-    echo "ERROR: Expected one architecture Mermaid diagram, found $diagram_count." >&2
+if [[ "$source_diagram_count" -eq 0 || "$diagram_count" -ne "$source_diagram_count" ]]; then
+    echo "ERROR: Mermaid source/generated diagram counts differ ($source_diagram_count source, $diagram_count generated)." >&2
     exit 1
 fi
 

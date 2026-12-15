@@ -126,6 +126,7 @@ jobs:
           go-version: "1.26.12"
           check-latest: false
           cache: false
+          architecture: ${{ matrix.goarch == 'arm64' && 'arm64' || 'x64' }}
 
       - name: Run native verification with Nix
         if: matrix.goos == 'linux'

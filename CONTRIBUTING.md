@@ -38,6 +38,14 @@ updates or merging.
 
 ## Pull requests
 
+Work on an appropriately scoped feature, fix, or documentation branch. Make
+coherent local commits and push only to that development branch when authorized.
+Integrate changes into `main` through a pull request after required hosted CI
+passes, actionable CodeRabbit findings are reconciled, and the owner accepts
+the change. Do not commit or push development changes directly to `main` or
+bypass repository protection rules. Release publication and documentation
+publication require separate owner approval.
+
 Describe the change, validation, contract impact, and evidence. Keep changes
 focused and avoid including generated coverage, site output, private logs,
 benchmark datasets, or credentials. CodeRabbit is advisory; the canonical

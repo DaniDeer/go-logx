@@ -153,10 +153,12 @@ Use focused quality gates during implementation:
   ignored or generated workspace files; do not place secrets in the checkout.
   See [`.github/CI-CACHE.md`](.github/CI-CACHE.md) for keys, trust, and
   qualification boundaries.
-- Documentation Pages artifacts are produced only after successful full CI on
-  `main`; deployment rechecks that its source revision is still current. A
-  manual CI dispatch on `main` may publish the site and requires publication
-  authorization.
+- On eligible `main` runs, CI prepares and uploads the Pages artifact after
+  the canonical quality gate succeeds. Artifact availability alone does not
+  qualify publication: deployment waits for the canonical, all native, and
+  minimum-Go checks, serializes deployment, and verifies that the checked-out
+  `main` revision still matches the validated commit. A manual dispatch on
+  `main` can publish the site and requires separate publication authorization.
 
 ## Repository Workflow
 
@@ -164,9 +166,16 @@ Use focused quality gates during implementation:
 - Preserve unrelated changes and keep modifications scoped.
 - Update tests and documentation when behavior changes.
 - Report validation failures and unverified assumptions explicitly.
-- Create focused local commits after validated milestones.
-- Use Conventional Commits with descriptive English messages.
-- Do not push, tag, publish, or release without explicit approval.
+- Work on appropriately scoped feature, fix, or documentation branches.
+- Create coherent local commits after validating each milestone; use
+  Conventional Commits with descriptive English messages.
+- Push development branches only when authorized, then use a pull request to
+  integrate changes into `main`.
+- Require successful hosted checks and reconcile actionable CodeRabbit
+  findings. Owner acceptance is required before merging.
+- Do not commit or push development changes directly to `main`, or bypass
+  repository protection rules.
+- Releases and documentation publication require separate owner approval.
 
 ## Architecture Governance
 
