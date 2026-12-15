@@ -32,6 +32,25 @@ release acceptance criteria.
 | ARC-12 | Public API Compatibility | Assess compatibility before changing public APIs or output schemas. |
 | ARC-13 | Idiomatic Go Error Handling | Treat errors as values and preserve explicit control flow. |
 
+### Separation of Responsibilities
+
+go-logx is a logging library. go-filesink is a file sink library.
+
+The architectural boundary between both libraries is mandatory.
+
+- **go-logx** owns logging configuration, logger construction, record serialization, structured attributes and errors, handler composition, filtering, enrichment, handler error observation, and logger-level resource ownership.
+- **go-filesink** owns file acquisition, filesystem ownership, record integrity, buffering, delivery scheduling, synchronization, rotation, retention, compression, storage recovery, maintenance, backend diagnostics, and the complete internal file sink lifecycle.
+
+The integration boundary performs configuration translation, operation delegation, and diagnostic snapshot translation only.
+
+go-logx must not duplicate file sink responsibilities through additional buffers, workers, write serialization, retry mechanisms, filesystem operations, or backend lifecycle state.
+
+The shared logger lifecycle manager coordinates acquired resources without implementing their internal behavior.
+
+If a required file sink capability is missing or cannot be integrated cleanly, the underlying go-filesink contract must be reassessed. Consumer-driven backend corrections require separate owner approval and qualification. Workarounds that violate component ownership are not acceptable.
+
+Prefer direct delegation and minimal integration boundaries over speculative abstractions.
+
 ## Package Architecture
 
 The library consists of three public packages and five internal
@@ -41,12 +60,12 @@ implementation packages.
 | ------- | -------------- |
 | attr | Structured attribute processing |
 | errx | Structured error creation, enrichment, and representation |
-| logx | Logger construction, handler composition, and lifecycle |
+| logx | Logger construction, handler composition, and logger-level resource ownership |
 | internal/dedup | Internal attribute deduplication |
 | internal/console | Handler construction for borrowed output streams |
-| internal/filesink | Backend isolation and managed file lifecycle |
+| internal/filesink | File sink acquisition, configuration translation, operation delegation, and diagnostic translation |
 | internal/lifecycle | Ownership registration and resource release |
-| internal/observation | Bounded runtime failure observation |
+| internal/observation | Bounded handler failure observation |
 
 The dependency direction is:
 
@@ -56,40 +75,54 @@ The dependency direction is:
 - logx composes console, filesink, lifecycle, and observation.
 - Those four internal components do not depend on one another.
 - Third-party file backend imports are confined to the backend adapter.
-- All public packages build on the Go standard library.
-- File rotation currently uses lumberjack.v2 as a transitional dependency.
-- The approved target architecture delegates file output, rotation, retention,
-  compression, and filesystem resource management to the independent
-  [go-filesink](https://github.com/DaniDeer/go-filesink) library.
-- go-logx remains responsible for structured logging, logger construction,
-  handler composition, context propagation, and structured errors.
-- The file sink integration must preserve explicit initialization errors,
-  deterministic cleanup, data integrity, and observable runtime failures.
-- Migration to go-filesink is tracked under GLX-06 and is required before
-  release acceptance.
+- The accepted GLX-06 target uses [go-filesink](https://github.com/DaniDeer/go-filesink) as its exclusive file sink backend.
+- File sink behavior and internal resource management remain exclusively owned by go-filesink.
+- The existing Lumberjack integration remains transitional until GLX-06 implementation and acceptance are complete.
 
 Preserve the independence of errx and logx. Applications must be
 able to use structured errors without adopting the logger factory.
 
+The following diagram describes the accepted GLX-06 target architecture.
+
 ```mermaid
 flowchart LR
-    App[Application] --> Logger[*slog.Logger]
-    Logger --> Compose[logx handler composition]
-    Compose --> Console[internal/console]
-    Compose --> File[internal/filesink]
-    Compose --> Observe[internal/observation]
-    Compose --> Lifecycle[internal/lifecycle]
+    App[Application] --> Factory[logx factory]
+    Factory --> Result[Result]
+    Result --> Logger[*slog.Logger]
+    Result --> Control[FileControl]
+    Result --> Diagnostics[Diagnostics]
+    Result --> Cleanup[Cleanup]
+
+    Logger --> Compose[Handler composition]
+    Compose --> ConsoleObserve[Console observation]
+    Compose --> FileObserve[File observation]
+    ConsoleObserve --> Console[Console handler]
+    FileObserve --> JSON[JSON handler]
+    JSON --> Adapter[internal/filesink adapter]
+
+    Control --> Adapter
+    Diagnostics --> ConsoleObserve
+    Diagnostics --> FileObserve
+    Diagnostics --> Adapter
+
+    Cleanup --> Lifecycle[internal/lifecycle]
+    Lifecycle --> Adapter
+
+    Adapter --> Filesink[go-filesink]
+    Filesink --> Storage[Filesystem]
+
     Errors[errx structured errors] --> Attrs[attr helpers]
-    Errors -. values are passed through slog .-> Logger
-    File --> Lumberjack[Lumberjack adapter, current]
-    File -. approved future GLX-06 target .-> Filesink[go-filesink]
+    Errors -. native error and LogValuer values .-> Logger
 ```
 
-The dashed go-filesink edge is a target boundary, not an implemented
-integration. Applications still receive and use the standard logger API.
+The file sink adapter does not implement storage behavior.
+It delegates file sink operations and translates backend diagnostics.
 
-Integration between structured errors and logging should primarily
-use native interfaces such as error and slog.LogValuer.
+Integration between structured errors and logging primarily uses
+native interfaces such as error and slog.LogValuer.
+
+The target architecture does not establish implementation or
+integrated qualification acceptance.
 
 ## Idiomatic Go Error Handling
 
@@ -545,19 +578,126 @@ compatibility assessment and relevant regression tests.
 
 ### Logger Construction
 
-The logger factory returns a native slog.Logger, an explicit cleanup
-function, and an initialization error.
+The accepted GLX-06 target exposes a single public logger factory:
 
-NewWithDiagnostics additionally returns a read-only diagnostic
-handle. Both public factories use the same internal implementation.
+```go
+func New(config Config) (*Result, error)
+```
 
-Configuration and resource acquisition failures must be reported
-to the caller.
+```go
+type Result struct {
+    Logger      *slog.Logger
+    Cleanup     Cleanup
+    Diagnostics *Diagnostics
+    File        *FileControl
+}
+```
+
+The factory returns a native slog.Logger, explicit resource cleanup, and a read-only diagnostic handle. FileControl is available only when file output is enabled.
+
+Configuration and resource acquisition failures must be reported to the caller. Failed initialization must not return a partial Result.
 
 Applications must not require a proprietary logger type.
 
-Static attributes and build metadata must remain predictable
-throughout the logger lifecycle.
+Static attributes and build metadata must remain predictable throughout the logger lifecycle.
+
+The target API replaces the transitional New and NewWithDiagnostics factory signatures. This is an accepted breaking change to the proof-of-concept API.
+
+The existing Cleanup and BuildInfo types retain their established contracts.
+
+### Logger Configuration
+
+The accepted public configuration separates logging concerns from file sink policy.
+
+```go
+type Config struct {
+    Console      *ConsoleConfig
+    File         *FileConfig
+    DefaultAttrs []slog.Attr
+    Build        *BuildInfo
+}
+
+type ConsoleConfig struct {
+    Level     slog.Level
+    AddSource bool
+    JSON      bool
+}
+
+type FileConfig struct {
+    Filename  string
+    Level     slog.Level
+    AddSource bool
+    Policy    *FilePolicy
+}
+
+type FilePolicy struct {
+    Rotation    RotationPolicy
+    Retention   RetentionPolicy
+    Compression bool
+    Maintenance MaintenancePolicy
+    Buffer      BufferPolicy
+}
+
+type RotationPolicy struct {
+    MaxBytes int64
+}
+
+type RetentionPolicy struct {
+    MaxBackups    int
+    MaxAge        time.Duration
+    MaxTotalBytes int64
+}
+
+type MaintenancePolicy struct {
+    Interval time.Duration
+}
+
+type BufferPolicy struct {
+    MaxBytes int
+    MaxDelay time.Duration
+}
+```
+
+The configuration contract is:
+
+- Nil component configurations disable their respective outputs.
+- A zero Config produces a valid no-op logger.
+- A zero ConsoleConfig enables text output to borrowed standard error at INFO level without source information.
+- File output uses structured JSON records exclusively.
+- File output requires a valid filename and successful eager backend acquisition.
+- A nil FilePolicy selects DefaultFilePolicy.
+- An explicit FilePolicy is used without implicit default merging.
+- An explicit zero FilePolicy selects direct record delivery without automatic rotation, retention, compression, or scheduled maintenance.
+- Negative policy limits and durations are invalid.
+- A positive buffer delay requires a positive buffer capacity.
+- Configuration structures, policy values, build metadata, and the attribute slice are defensively captured during initialization.
+- Arbitrary attribute values and externally referenced objects are not recursively deep-copied. Their ownership and concurrency requirements remain with the caller.
+- Public configuration does not expose third-party backend types.
+
+### Default File Policy
+
+DefaultFilePolicy returns an independent policy value with the following defaults:
+
+| Setting | Default |
+| ------- | ------- |
+| Rotation.MaxBytes | 100 MiB |
+| Retention.MaxBackups | 5 |
+| Retention.MaxAge | 30 days |
+| Retention.MaxTotalBytes | 0 (disabled) |
+| Compression | Enabled |
+| Maintenance.Interval | 1 minute |
+| Buffer.MaxBytes | 8 KiB |
+| Buffer.MaxDelay | 1 second |
+
+File output always uses the go-filesink record write mode. The write mode is not publicly configurable.
+
+The buffer delay is a delivery scheduling objective, not a guaranteed deadline.
+
+go-logx defines the consumer-facing policy and translates it into backend configuration. go-filesink exclusively implements and enforces the file sink policy.
+
+The default policy remains subject to integrated performance qualification. Changes to accepted defaults require an explicit architectural decision.
+
+These contracts define the accepted GLX-06 target and do not claim that the replacement backend or public API has already been implemented.
 
 ### Handler Composition
 
@@ -610,27 +750,31 @@ or extend their lifecycle.
 Logger initialization, active use, and cleanup have explicit
 resource ownership boundaries.
 
-Cleanup must coordinate with concurrent writes and derived loggers
-sharing the same managed resources.
+The logger lifecycle manager coordinates acquired resource release
+and initialization rollback.
 
-Cleanup should:
+Each resource-owning component remains responsible for coordinating
+its active operations with resource release.
 
-- Flush pending buffered output.
-- Attempt to close every owned resource.
-- Aggregate cleanup failures.
-- Support repeated calls with defined behavior.
+Logger cleanup must:
+
+- Attempt to release every owned resource.
+- Delegate file sink closure exclusively to go-filesink.
+- Capture historical failure evidence after resource release.
+- Aggregate errors and preserve the completed result.
 
 Caller-owned resources must not be closed implicitly.
 
-Managed file output is permanently closed after cleanup.
-Subsequent writes return fs.ErrClosed without reopening the backend.
+go-filesink owns final buffered delivery, worker termination,
+file resource release, and terminal file sink state.
+
+File operations after completed cleanup return fs.ErrClosed.
 Borrowed console output remains available.
 
-Cleanup reports bounded historical runtime delivery failures in
-addition to resource release failures. This is an intentional
-behavioral extension of the unchanged Cleanup signature.
+Cleanup reports bounded historical failure evidence in addition
+to resource release errors.
 
-## Operational Boundaries
+### Operational Boundaries
 
 The core library must not implicitly provide network listeners,
 telemetry exporters, remote log delivery, or unbounded asynchronous
@@ -639,121 +783,190 @@ queues.
 Optional integrations must preserve independent package consumption
 and require explicit configuration.
 
-Managed file rotation and any future buffering workers must have
-defined resource limits and lifecycle behavior.
+File buffering, delivery scheduling, maintenance, and their
+resource limits are implemented exclusively by go-filesink.
+
+go-logx must not introduce additional file delivery infrastructure.
 
 ## Internal File Sink Architecture
 
-GLX-06 introduces a dependency-independent internal file sink
-boundary before migrating the production backend.
+GLX-06 replaces the transitional Lumberjack backend with go-filesink v0.3.0.
+
+The following contracts describe the accepted target architecture. Implementation and integrated qualification remain separate milestones.
 
 ### Design Decisions
 
 | ID | Decision |
 | -- | -------- |
 | FS-D01 | Third-party file sink dependencies are isolated behind internal adapters. |
-| FS-D02 | The minimal backend contract composes io.Writer and io.Closer. |
+| FS-D02 | The internal backend contract exposes only operations required by the logging integration. |
 | FS-D03 | Backend acquisition is injectable per factory invocation without mutable globals. |
 | FS-D04 | Internal configuration is independent of third-party configuration types. |
 | FS-D05 | Each acquired sink has one responsible resource owner. |
-| FS-D06 | Writes and cleanup are synchronized at the managed sink boundary. |
-| FS-D07 | Cleanup is idempotent and preserves its final error result. |
+| FS-D06 | go-filesink exclusively owns synchronization of file sink operations and resource release. |
+| FS-D07 | Logger cleanup is idempotent and preserves its final error result. |
 | FS-D08 | Test-only fakes provide deterministic fault injection. |
 | FS-D09 | Third-party backend types are excluded from the public API. |
-| FS-D10 | Maintenance and durability guarantees require explicit policy decisions. |
+| FS-D10 | Maintenance, delivery, and synchronization policies are explicit. |
 
 ### Component Responsibilities
 
-The public logger factory owns configuration translation, handler
-assembly, static enrichment, and application-level resource ownership.
+The logger factory owns configuration translation, handler assembly,
+static enrichment, and logger-level resource ownership.
 
-The internal file sink component owns backend acquisition, managed
-lifecycle, write synchronization, and cleanup error observation.
+The internal file sink adapter translates configuration, delegates
+backend operations, and translates diagnostic snapshots.
 
-Backend adapters translate configuration and implement the required
-write and close operations using the selected dependency.
+go-filesink owns eager file acquisition, record integrity, buffering,
+delivery scheduling, synchronization, rotation, retention, compression,
+storage recovery, maintenance, and the complete internal sink lifecycle.
 
-The existing Lumberjack integration remains the production backend
-until the go-filesink migration is accepted.
+The transitional ManagedSink implementation and Lumberjack adapter
+are removed. No replacement abstraction may duplicate backend
+synchronization, buffering, terminal state, or resource release logic.
 
-Buffering is a backend implementation choice, not a mandatory layer
-of the dependency-independent managed sink.
+The shared logger lifecycle manager remains responsible for registering
+and releasing acquired resources.
 
-The managed sink does not duplicate rotation, retention, compression,
-archive recovery, or filesystem ownership logic.
+### Backend Integration Contract
+
+The internal integration boundary supports only the backend operations
+required by the accepted logger contracts:
+
+- Write and Close.
+- Flush, Sync, Rotate, and Maintain.
+- Delivery and maintenance diagnostic snapshots.
+
+Backend acquisition selects Open for manual maintenance or OpenManaged
+for a positive maintenance interval.
+
+File delivery always uses record mode. Buffering and timed delivery
+are delegated exclusively to go-filesink.
+
+The adapter must not introduce additional workers, timers, buffers,
+write serialization, filesystem operations, or retry policies.
+
+Internal interfaces must remain minimal and justified by actual
+integration and testability requirements.
+
+### File Control
+
+FileControl exposes explicit file sink operations without exposing
+the underlying backend or transferring resource ownership.
+
+```go
+func (c *FileControl) Flush() error
+func (c *FileControl) Sync() error
+func (c *FileControl) Rotate() error
+func (c *FileControl) Maintain() error
+```
+
+| Operation | Contract |
+| --------- | -------- |
+| Flush | Request delivery of pending buffered units without a separate synchronization operation. |
+| Sync | Deliver pending units and synchronize the active file. |
+| Rotate | Deliver pending units before requesting explicit rotation. |
+| Maintain | Execute backend maintenance independently of buffered delivery. |
+
+Operations delegate directly to go-filesink and preserve backend errors.
+Automatic rotation during delivery may already have occurred before
+an explicit operation returns an error.
+
+A successful Flush does not establish durable storage. Sync does not
+establish a complete crash-consistency or power-loss durability guarantee.
+
+FileControl does not expose Write, Close, backend configuration
+mutation, or the underlying backend instance.
+
+The zero value and operations after completed cleanup return
+fs.ErrClosed. Disabled file output has no FileControl instance.
+
+### Maintenance Policy
+
+A zero maintenance interval selects manual maintenance.
+A positive interval enables backend-managed periodic maintenance.
+
+go-filesink owns maintenance scheduling and execution.
+go-logx introduces no additional scheduler.
+
+There is no implicit initial or final maintenance pass.
+Configuring retention alone does not enforce that policy without
+maintenance execution.
+
+Maintenance failures remain independently observable.
+
+### Delivery Policy
+
+A successful buffered Write acknowledges a backend-owned copy,
+not completed physical file delivery.
+
+Direct and buffered delivery preserve the record-mode contract.
+Record rollback is an in-process integrity mechanism, not a
+crash-atomicity guarantee.
+
+Timed delivery is a scheduling objective rather than a bounded
+delivery deadline.
+
+go-logx does not replay failed records, retry backend operations,
+or implement independent recovery.
 
 ### Testability
 
 Backend acquisition must support instance-local injection.
 
 Test fakes remain in test code and provide deterministic acquisition,
-write, partial-write, and close failures.
+delivery, control-operation, diagnostic, and close failures.
 
 Channel barriers and synchronized test state establish controlled
 operation boundaries.
 
-Mutex-sensitive integrated lifecycle tests additionally use a
-bounded real-time observation window to detect premature cleanup.
-A caller reaching the invocation boundary does not prove that it
-has acquired or attempted to acquire a particular mutex.
+Timing-based negative assertions must be identified as stress-test
+evidence rather than deterministic proofs of all scheduler interleavings.
 
-Such negative assertions are stress-test evidence, not deterministic
-proofs covering every possible scheduler interleaving.
+Do not use synctest.Wait to await mutex-blocked goroutines whose
+progress depends on releasing an active operation.
 
-Do not use synctest.Wait to await mutex-blocked goroutines while
-their progress depends on the test releasing an active operation.
-
-No mocking framework or additional production dependency is required.
+Integration tests qualify the logging-to-backend boundary.
+They must not duplicate the standalone backend's internal
+storage-recovery or synchronization qualification.
 
 ### Lifecycle Targets
 
-The existing public New signature and Cleanup type are preserved.
+An empty configuration produces a valid disabled logger.
 
-An empty configuration continues to produce a valid disabled logger.
+Acquisition failures must not return a partially initialized Result.
+Previously acquired resources must be released.
 
-Acquisition failures must not return a partially initialized logger.
-Resources acquired before a failure must be released.
+Logger cleanup delegates file sink closure to go-filesink.
 
-Cleanup must attempt all owned resource releases, including closing
-a backend when buffered delivery fails.
+No additional Flush, Sync, or Maintain operation is implicitly
+performed before or after backend closure.
 
-Multiple cleanup errors must remain inspectable through errors.Join.
+Concurrent cleanup callers observe the same completed result.
 
-Concurrent cleanup calls must observe the same completed result.
+After closure, file writes and control operations remain rejected
+according to the backend's terminal lifecycle contract.
 
-After closure, managed file sink writes must not reopen the backend.
-They return zero accepted bytes and fs.ErrClosed.
+Borrowed console output remains independent of file sink ownership.
 
-Console output is independent of file sink ownership and remains
-available after file sink cleanup.
+### Backend Migration
 
-### Integration Boundaries
+The existing Lumberjack integration remains transitional until
+GLX-06 implementation is accepted.
 
-Lumberjack currently acquires its active file lazily. The adapter
-extraction does not attempt to emulate eager filesystem acquisition.
+No legacy archive migration or Lumberjack compatibility backend
+is required for the proof-of-concept transition.
 
-Actual acquisition failure guarantees require validation with
-the replacement backend.
+Existing active-file bytes must be preserved through the replacement
+backend's acquisition contract.
 
-The standard slog.Logger methods do not return handler errors to
-their callers. Factory-created handlers implement the explicit
-runtime failure observation contract described below.
+Actual eager acquisition, delivery, rotation, retention, compression,
+maintenance, concurrent cleanup, and native platform acceptance
+remain subject to integrated GLX-06 qualification.
 
-The go-filesink backend exposes explicit synchronous maintenance.
-Configuring a retention policy alone does not enforce that policy.
-Migration must define maintenance scheduling and failure handling
-without silently weakening existing consumer expectations.
-
-A successful cleanup does not by itself establish power-loss
-durability.
-
-The internal acquisition boundary, managed lifecycle, dependency
-isolation, and transitional adapter have passed local regression
-and concurrency acceptance.
-
-Actual replacement-backend acquisition, rotation, retention,
-compression, maintenance, and native platform acceptance remain
-part of the unfinished GLX-06 integration scope.
+Missing backend capabilities must be addressed through separately
+approved consumer-driven go-filesink maintenance rather than
+duplicated in the logging library.
 
 ## Internal Lifecycle Architecture
 
@@ -785,22 +998,27 @@ no external dependency or independently deployed infrastructure.
 The public logger factory translates configuration, assembles
 handlers, and registers cleanup actions for owned resources.
 
-The internal lifecycle manager coordinates resource release and
-initialization rollback. It is not involved in log record delivery.
+The internal lifecycle manager coordinates logger-level resource
+release and initialization rollback. It is not involved in log
+record delivery or backend operation synchronization.
 
 The internal console component uses borrowed writers.
 Process-owned standard streams must not be closed by logger cleanup.
 
-The internal file sink component owns backend-specific operations,
-write synchronization, and its terminal close state.
+The internal file sink adapter delegates resource release to
+go-filesink without maintaining an independent backend lifecycle.
+
+go-filesink exclusively owns file sink operation synchronization,
+worker termination, final buffered delivery, resource release,
+and terminal backend state.
 
 The lifecycle manager does not replace component-specific
 synchronization or delivery contracts.
 
-Future network sinks and telemetry integrations can participate
-through explicit cleanup registration when implemented.
+Future resource-owning logging components can participate through
+explicit cleanup registration when implemented.
 
-No additional network sink is introduced by this architecture.
+No additional output component is introduced by this architecture.
 
 ### Ownership Transfer
 
@@ -964,74 +1182,150 @@ concurrency requirements of the slog.Handler contract.
 
 ### Diagnostic Access
 
-Applications can explicitly inspect per-component snapshots
-during normal operation and after resource cleanup.
+Applications can explicitly inspect diagnostic snapshots during
+normal operation and after resource cleanup.
 
-Snapshot retrieval does not reset counters or discard errors.
+The accepted GLX-06 target exposes diagnostics through the Result
+returned by the logger factory.
 
-Snapshots are value copies of observation state. Retained error
-objects are not recursively copied or made immutable.
+```go
+type FailureHistory struct {
+    Count uint64
+    First error
+    Last  error
+}
 
-Applications must treat returned error objects as read-only.
+type ConsoleDiagnostics struct {
+    Enabled  bool
+    Delivery FailureHistory
+}
 
-The existing New, Config, and Cleanup signatures are preserved.
+type FileDiagnostics struct {
+    Enabled          bool
+    Delivery         FailureHistory
+    BufferedDelivery FailureHistory
+    Maintenance      FailureHistory
+}
 
-NewWithDiagnostics returns a Diagnostics handle exposing
-DiagnosticSnapshot and SinkDiagnostics values through Snapshot.
+type DiagnosticSnapshot struct {
+    Console ConsoleDiagnostics
+    File    FileDiagnostics
+}
 
-Each component snapshot reports its original configuration state,
-a saturating error count, and first and last observed errors.
+func (d *Diagnostics) Snapshot() DiagnosticSnapshot
+```
 
-The public API does not expose internal observation types.
-Enabled does not describe current health or resource lifecycle.
+Each diagnostic domain has exactly one authoritative owner.
+
+| Domain | Owner | Meaning |
+| ------ | ----- | ------- |
+| Console.Delivery | go-logx | Failed console handler invocations |
+| File.Delivery | go-logx | Failed file handler invocations |
+| File.BufferedDelivery | go-filesink | Failed delivery attempts involving previously accepted buffered units |
+| File.Maintenance | go-filesink | Failed admitted maintenance executions |
+
+go-logx observes handler failures. It does not independently
+observe or count internal file sink operations.
+
+Backend diagnostic snapshots are translated into public go-logx
+types without duplicating counters or retaining additional
+backend failure histories.
+
+Buffered delivery failures may originate from timed delivery,
+capacity pressure, explicit control operations, or final delivery
+during backend closure.
+
+Direct control-operation errors are returned to their callers.
+go-logx does not introduce additional operation failure counters.
+
+The same underlying error may legitimately appear in multiple
+diagnostic domains. Counts must not be combined into an exact
+number of failed or lost records, bytes, or storage operations.
+
+Failure histories retain saturating counters and bounded first
+and last error references. Successful operations do not reset
+historical failures.
+
+Snapshots are independently consistent within their respective
+diagnostic domains, not globally atomic.
+
+Retained error objects are not recursively copied or made
+immutable. Applications must treat them as read-only.
+
+Enabled describes the original component configuration, not
+current health or resource lifecycle.
+
+Disabled components expose zero-valued failure histories.
+
+The public API does not expose internal observation types or
+third-party backend types.
 
 Diagnostic access must not require global registries, implicit
-network services, or background telemetry exporters.
+network services, polling workers, or background telemetry
+exporters.
 
 ### Cleanup Integration
 
-Runtime error evidence and resource release errors represent
-different failure phases.
+Logger cleanup coordinates resource release and aggregates historical
+failure evidence without implementing backend-specific shutdown behavior.
 
-The logger factory coordinates cleanup of owned resources and
-captures runtime observation snapshots after resource release.
+The complete cleanup operation follows this sequence:
 
-The completed cleanup result aggregates relevant runtime
-errors and resource release errors while preserving their
-underlying error identities.
+1. Release registered resources through the shared lifecycle manager. The registered file sink cleanup action delegates directly to go-filesink.Close.
+2. Capture diagnostic snapshots after resource release.
+3. Aggregate resource release errors and historical failure evidence.
+4. Retain the completed cleanup result.
 
-The runtime contribution contains the first and last observed
-errors per component. Exactly one observation contributes its
-original error once. Repeated error identities are not deduplicated.
+go-filesink owns worker termination, final buffered delivery, file
+resource release, and terminal backend state.
 
+go-logx must not perform an additional implicit Flush, Sync, or
+Maintain operation as part of cleanup.
+
+The aggregated cleanup result distinguishes five failure domains:
+
+| Phase label | Failure source |
+| ----------- | -------------- |
+| resource cleanup | Registered resource release errors, including backend Close errors |
+| console delivery | Console handler failure history |
+| file delivery | File handler failure history |
+| file buffered delivery | Backend buffered delivery failure history |
+| file maintenance | Backend maintenance failure history |
+
+Historical failures contribute to cleanup even if subsequent
+operations succeed.
+
+Each failure history contributes its first and last retained errors.
+A single recorded failure contributes its original error once.
 Intermediate error identities are not retained.
 
-The factory uses sync.OnceValue to finalize the complete cleanup
-operation independently of the resource manager's own lifecycle.
+Errors may legitimately occur in multiple domains. No cross-domain
+or error-identity deduplication is performed.
 
-Runtime and resource cleanup errors carry separate phase labels.
-Native error wrapping and inspection are preserved.
+Native error wrapping, errors.Join, and standard error inspection
+remain supported.
+
+The factory uses sync.OnceValue to finalize the complete cleanup
+operation independently of the resource manager's lifecycle.
+
+Concurrent cleanup callers wait for completion and receive the
+same stored result. Subsequent observations do not modify it.
 
 Recording state does not format error messages. Cleanup error
-wrapping and later error inspection may invoke external error
-methods. The aggregation contract is not a sandbox for those
-implementations or a bound on their execution time or memory use.
-
-The complete cleanup operation, including snapshot capture,
-is executed once. Concurrent cleanup callers wait for its
-completion and receive the stored result.
-
-Subsequent observations do not change the completed cleanup
-result.
+wrapping and inspection may invoke external error methods.
+The aggregation contract does not bound their execution time
+or memory use.
 
 Diagnostics remain available after cleanup.
 
 Borrowed console writers are not closed by logger cleanup.
 Console delivery can continue while its writer remains valid.
 
-File writes after managed sink closure remain rejected with
-fs.ErrClosed. Such later failures may update diagnostic state
-but cannot retroactively modify a completed cleanup result.
+File writes and control operations after completed cleanup return
+fs.ErrClosed according to the backend lifecycle contract.
+
+Later handler failures may update live diagnostics but cannot
+retroactively modify the completed cleanup result.
 
 ### Observation and Cleanup Boundary
 
@@ -1054,47 +1348,61 @@ barriers or additional shutdown coordination.
 
 ### Failure Visibility and Limits
 
-Direct Handler.Handle callers continue to receive the original
-handler error.
+Direct Handler.Handle callers receive the original handler error.
+Explicit file control operations preserve backend error results.
 
 Normal slog.Logger calls do not return handler errors.
 Applications can inspect diagnostic snapshots during operation
 and check the final cleanup error.
 
-Buffered delivery may defer a physical write failure until a
-later write or cleanup operation.
+Successful buffered handler calls may acknowledge backend-owned
+record copies rather than completed file delivery.
 
-A successful handler invocation does not guarantee durable
-storage or successful asynchronous backend maintenance.
+Deferred delivery failures are exposed through native backend
+delivery diagnostics, translated at the public diagnostic boundary.
 
-Observation captures returned errors. It does not recover
+go-logx does not independently monitor, retry, or recover failed
+backend delivery or maintenance operations.
+
+Successful delivery does not establish durable storage.
+Successful cleanup does not establish power-loss durability,
+crash atomicity, or a bounded delivery deadline.
+
+Diagnostic histories describe observed failures rather than
+current health or exact record loss.
+
+Observation captures returned handler errors. It does not recover
 handler panics or guarantee completion of blocked handlers.
 
-No automatic error printing, retry loop, background worker,
-network listener, or external dependency is introduced.
+No automatic error printing, retry loop, additional delivery worker,
+maintenance scheduler, network listener, or telemetry exporter
+is introduced by go-logx.
 
-The observation component, public diagnostic API, and factory
-integration have passed local regression and concurrent lifecycle
-acceptance.
-
-Canonical quality gates and native hosted acceptance remain
-separate validation requirements.
+The accepted target contracts require integrated qualification
+with go-filesink before GLX-06 can be closed.
 
 ## Open Design Decisions
 
-The following details require explicit decisions during implementation.
+The GLX-06 target architecture, public configuration, delivery policy,
+maintenance policy, diagnostics, resource ownership, and backend migration
+contracts have been accepted.
+
+Implementation and integrated qualification remain outstanding.
+
+The following architectural decisions remain open:
 
 | Area | Decision | Target milestone |
 | ---- | -------- | ---------------- |
-| Stack traces | Optional path sanitization and configurable capture policy | GLX-08 |
-| File acquisition | Eager filesystem validation with the replacement backend | GLX-06 |
-| File configuration | Public configuration, defaults, and compatibility | GLX-06 |
-| File maintenance | Scheduling, error reporting, retention, and compression | GLX-06 |
-| File durability | Explicit synchronization and shutdown policy | GLX-06 |
-| Backend migration | Archive compatibility and native integrated acceptance | GLX-06 |
 | Telemetry | Optional trace and span correlation | GLX-07 |
+| Stack traces | Optional path sanitization and configurable capture policy | GLX-08 |
 
-Do not treat these open decisions as established API guarantees.
+Implementation findings that require changes to accepted contracts
+must receive explicit architectural review.
+
+Missing file sink capabilities must be addressed through separately
+approved consumer-driven go-filesink maintenance.
+
+Do not treat accepted target contracts as implemented API guarantees.
 
 ## Documentation Responsibilities
 

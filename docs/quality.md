@@ -1265,3 +1265,94 @@ services, or external dependencies.
 
 The internal architecture checkpoint does not close GLX-06 or
 establish overall release readiness.
+
+### GLX-06.1 - Accepted File Sink Integration Architecture
+
+The accepted target architecture is defined in [Architecture](architecture.md).
+
+The integration uses the published and independently qualified
+go-filesink v0.3.0 release.
+
+go-logx owns logging behavior and logger-level resource ownership.
+go-filesink exclusively owns file sink behavior and its internal
+resource lifecycle.
+
+The following acceptance requirements apply to the replacement-backend
+integration. Architecture approval does not establish implementation
+or release acceptance.
+
+#### Functional Acceptance Criteria
+
+| ID | Acceptance requirement |
+| -- | ---------------------- |
+| ACC-01 | Public configuration, defaults, explicit zero values, validation, and configuration ownership |
+| ACC-02 | Successful factory initialization, disabled logger behavior, and initialization rollback |
+| ACC-03 | Eager filesystem acquisition and removal of deferred LF-01 test skips |
+| ACC-04 | Native slog semantics, independent filtering, and complete structured file records |
+| ACC-05 | Append, rotation, retention, and compression through the backend |
+| ACC-06 | Manual and managed maintenance with observable maintenance failures |
+| ACC-07 | Independent handler, buffered delivery, and maintenance histories with concurrent diagnostic access |
+| ACC-08 | Explicit Flush, Sync, Rotate, and Maintain operations with preserved backend errors |
+| ACC-09 | Idempotent cleanup, backend-owned worker termination, final delivery, and error aggregation |
+| ACC-10 | Concurrent logging, file control, diagnostic access, and cleanup |
+| ACC-11 | Bounded resources without redundant buffers, workers, or backend synchronization |
+| ACC-12 | Removal of Lumberjack and exclusion of third-party backend types from the public API |
+| ACC-13 | Reproducible performance and resource-efficiency qualification |
+| ACC-14 | Native platform qualification, including Linux and Windows |
+| ACC-15 | Complete canonical quality gates and required hosted checks |
+| ACC-16 | Consistent architecture, public GoDoc, README, documentation site, and examples |
+
+Integration tests qualify the logging-to-backend boundary rather than
+reimplementing the standalone go-filesink qualification suite.
+
+Missing backend capabilities must be addressed through separately
+approved consumer-driven backend maintenance.
+
+#### Performance and Resource Acceptance
+
+| ID | Acceptance requirement |
+| -- | ---------------------- |
+| PERF-01 | No redundant file delivery buffer in go-logx |
+| PERF-02 | No additional delivery or maintenance workers |
+| PERF-03 | No redundant backend write or close synchronization |
+| PERF-04 | Configuration-bounded pending payload and metadata, and bounded retained diagnostic references |
+| PERF-05 | Reproducible comparison with the transitional Lumberjack integration |
+| PERF-06 | Comparison of direct record and buffered record delivery |
+| PERF-07 | Complete record integrity across rotation and graceful cleanup |
+| PERF-08 | Investigation of reproducible performance regressions before acceptance |
+
+Performance measurements must distinguish buffered acknowledgment
+from completed file delivery and include final delivery costs.
+
+Report benchmark revisions, environment, workload, throughput,
+ns/op, B/op, allocs/op, and relevant limitations.
+
+The accepted default buffer capacity of 8 KiB and delivery delay of
+one second remain subject to performance qualification.
+
+Changes to accepted defaults require explicit architectural approval.
+
+#### Implementation Sequence
+
+| Milestone | Scope |
+| --------- | ----- |
+| GLX-06.1 | Architecture consolidation and acceptance contracts |
+| GLX-06.2 | Public configuration API, defaults, and validation |
+| GLX-06.3 | go-filesink adapter and removal of redundant backend infrastructure |
+| GLX-06.4 | Diagnostic snapshots and explicit file control operations |
+| GLX-06.5 | Logger factory integration, resource ownership, and cleanup |
+| GLX-06.6 | Integrated regression tests, examples, and Lumberjack removal |
+| GLX-06.7 | Delivery integrity, rotation, performance, and resource qualification |
+| GLX-06.8 | Canonical quality gates and native hosted qualification |
+| GLX-06.9 | Final integrated acceptance |
+
+Each milestone must preserve the accepted responsibility boundaries.
+
+No milestone may claim implementation or qualification evidence
+that has not yet been established.
+
+Development follows the repository's protected-main, feature-branch,
+pull-request, and declarative-first engineering requirements.
+
+GLX-06 remains open until the functional, performance, security,
+documentation, and native platform acceptance requirements are met.
