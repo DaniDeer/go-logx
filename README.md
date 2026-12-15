@@ -1,6 +1,6 @@
 # go-logx
 
-A structured logging library for Go (1.26+) built on the standard `log/slog` package. Provides a logger factory with console and rotating file output, structured errors with automatic attribute extraction, and context-based logger propagation — with no custom logging framework required.
+A structured logging library for Go 1.26.2 and later built on the standard `log/slog` package. Provides a logger factory with console and rotating file output, structured errors with automatic attribute extraction, and context-based logger propagation — with no custom logging framework required.
 
 ## Installation
 
@@ -453,7 +453,7 @@ Rendering uses bounded traversal and diagnostic capture. These
 limits do not sandbox arbitrary external error implementations
 or mutable attribute values.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the rendering contract,
+See [docs/architecture.md](docs/architecture.md) for the rendering contract,
 resource limits, and compatibility considerations.
 
 ---
@@ -572,6 +572,13 @@ func (s *UserService) Warmup() {
 - [`examples/multi-error`](examples/multi-error/main.go) — aggregate independent batch failures with shared context and one structured log event
 - [`examples/build-info`](examples/build-info/main.go) — `Config.DefaultAttrs` + `Config.Build` for stamping every log line with service identity and build metadata
 
+## Documentation
+
+Browse the [go-logx documentation site](https://danideer.github.io/go-logx/)
+for getting started, package guides, architecture, quality and integration
+notes. The site source is maintained under `docs/`; GoDoc remains authoritative
+for exported API details.
+
 ## Development and Validation
 
 Nix provides the canonical development environment with pinned tool versions.
@@ -618,8 +625,9 @@ dependency metadata, or flake inputs.
 See [AGENTS.md](AGENTS.md) for the repository's engineering standards
 and contribution workflow.
 
-See [QUALITY.md](QUALITY.md) for the quality and security baseline,
-known architectural findings, and release acceptance criteria.
+See [the documentation site](https://danideer.github.io/go-logx/) for
+organized guides, architecture, and qualification records. The authoritative
+quality baseline is also available in [docs/quality.md](docs/quality.md).
 
 ### Performance Benchmarks
 
@@ -650,15 +658,18 @@ for race detection. Native CI toolchain versions are aligned with the
 canonical Nix development toolchain.
 
 CI runs on pushes to the main branch, pull requests targeting the main
-branch, and manual workflow dispatch.
+branch, and manual workflow dispatch. A successful main run also produces a
+short-lived Pages artifact; the deployment job rechecks that the revision is
+still current. Manually dispatching CI on `main` can publish the documentation
+site.
 
 Coverage reports are uploaded from successful canonical Linux quality
 gate runs and retained for 14 days.
 
 See the [CI workflow](.github/workflows/ci.yml) for the implementation.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for architectural principles
-and target behavioral contracts.
+See [docs/architecture.md](docs/architecture.md) for architectural
+principles and target behavioral contracts.
 
 ## License
 

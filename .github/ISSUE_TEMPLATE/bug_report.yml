@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible go-logx defect.
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: Before reporting, search existing issues and remove secrets or sensitive log data.
+  - type: input
+    id: version
+    attributes:
+      label: go-logx version or commit
+      placeholder: v0.x.y or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: go-version
+    attributes:
+      label: Go version
+      placeholder: go version output
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Operating system and relevant configuration
+      description: Include only details needed to reproduce the issue; redact paths and sensitive values.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Provide a minimal reproducible example when possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Data handling
+      options:
+        - label: I removed credentials, private logs, and personal data from this report.
+          required: true

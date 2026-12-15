@@ -121,5 +121,5 @@ Benchmarks are run explicitly and are not part of routine CI
 execution. Benchmark source code remains subject to the normal
 repository quality gates.
 
-See [QUALITY.md](../QUALITY.md) for accepted performance findings
+See [the quality and qualification record](../docs/quality.md) for accepted performance findings
 and release acceptance criteria.
