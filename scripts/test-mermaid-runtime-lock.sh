@@ -7,14 +7,29 @@ TASK_TMP="$(mktemp -d)"
 FIRST_PID=""
 TERM_WRAPPER_PID=""
 TERM_CHILD_PID=""
+TERM_ALLOW_EXIT=""
+
+kill_owned_fixture() {
+    local signal="$1"
+    local pid="$2"
+    [[ -n "$pid" ]] || return 0
+    local command
+    command="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    if [[ "$command" == *"$TASK_TMP"* ]]; then
+        kill -"$signal" "$pid" 2>/dev/null || true
+    fi
+}
 
 cleanup() {
     touch "$TASK_TMP/release-build" "$TASK_TMP/release-command"
+    if [[ -n "$TERM_ALLOW_EXIT" ]]; then
+        touch "$TERM_ALLOW_EXIT"
+    fi
     if [[ -n "$TERM_WRAPPER_PID" ]]; then
         kill -TERM "$TERM_WRAPPER_PID" 2>/dev/null || true
     fi
     if [[ -n "$TERM_CHILD_PID" ]]; then
-        kill -TERM "$TERM_CHILD_PID" 2>/dev/null || true
+        kill_owned_fixture TERM "$TERM_CHILD_PID"
     fi
     if [[ -n "$FIRST_PID" ]]; then
         wait "$FIRST_PID" 2>/dev/null || true
@@ -133,7 +148,13 @@ set -euo pipefail
 if [[ "$MERMAID_TEST_PHASE" == "build" ]]; then
     printf '%s\n' "$$" >"$MERMAID_TEST_CHILD_PID"
     touch "$MERMAID_TEST_CHILD_STARTED"
-    trap 'touch "$MERMAID_TEST_CHILD_STOPPED"; exit 0' TERM
+    stop_on_term() {
+        touch "$MERMAID_TEST_TERM_RECEIVED"
+        while [[ ! -e "$MERMAID_TEST_ALLOW_EXIT" ]]; do sleep 0.01; done
+        touch "$MERMAID_TEST_CHILD_STOPPED"
+        exit 0
+    }
+    trap stop_on_term TERM
     while :; do sleep 0.01; done
 fi
 printf '%s\n' "$MERMAID_TEST_RUNTIME"
@@ -145,7 +166,13 @@ FAKE_NIX
 set -euo pipefail
 printf '%s\n' "$$" >"$MERMAID_TEST_CHILD_PID"
 touch "$MERMAID_TEST_CHILD_STARTED"
-trap 'touch "$MERMAID_TEST_CHILD_STOPPED"; exit 0' TERM
+stop_on_term() {
+    touch "$MERMAID_TEST_TERM_RECEIVED"
+    while [[ ! -e "$MERMAID_TEST_ALLOW_EXIT" ]]; do sleep 0.01; done
+    touch "$MERMAID_TEST_CHILD_STOPPED"
+    exit 0
+}
+trap stop_on_term TERM
 while :; do sleep 0.01; done
 HOLD_COMMAND
     chmod +x "$phase_tmp/hold-command.sh"
@@ -154,6 +181,9 @@ HOLD_COMMAND
     export MERMAID_TEST_CHILD_PID="$phase_tmp/child.pid"
     export MERMAID_TEST_CHILD_STARTED="$phase_tmp/child-started"
     export MERMAID_TEST_CHILD_STOPPED="$phase_tmp/child-stopped"
+    export MERMAID_TEST_TERM_RECEIVED="$phase_tmp/term-received"
+    TERM_ALLOW_EXIT="$phase_tmp/allow-exit"
+    export MERMAID_TEST_ALLOW_EXIT="$TERM_ALLOW_EXIT"
     export MERMAID_TEST_RUNTIME="$phase_tmp/runtime"
     if [[ "$phase" == "command" ]]; then
         PATH="$phase_tmp/bin:$PATH" \
@@ -173,6 +203,12 @@ HOLD_COMMAND
     fi
 
     kill -TERM "$TERM_WRAPPER_PID"
+    wait_for "$MERMAID_TEST_TERM_RECEIVED"
+    test -d "$phase_tmp/repo/docs/assets/javascripts/.mermaid-runtime.lock"
+    if [[ "$phase" == "command" ]]; then
+        test -s "$phase_tmp/repo/docs/assets/javascripts/mermaid-12.4.1.min.js"
+    fi
+    touch "$TERM_ALLOW_EXIT"
     wait_for_exit "$phase_tmp/repo/docs/assets/javascripts/.mermaid-runtime.lock"
     local status=0
     wait "$TERM_WRAPPER_PID" || status=$?
