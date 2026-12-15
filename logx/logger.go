@@ -8,7 +8,6 @@ import (
 	"os"
 	"runtime"
 	"sync"
-	"time"
 
 	"github.com/DaniDeer/go-logx/internal/console"
 	"github.com/DaniDeer/go-logx/internal/filesink"
@@ -17,8 +16,8 @@ import (
 )
 
 // Cleanup releases resources owned by the logger and reports
-// resource release errors together with bounded evidence of runtime
-// delivery failures observed before its diagnostic snapshots.
+// resource release errors together with bounded historical
+// failure evidence.
 //
 // Repeated and concurrent calls return the same completed result.
 // Later logging operations do not change that result.
@@ -27,120 +26,107 @@ import (
 // stop and join their logging producers before invoking Cleanup.
 type Cleanup func() error
 
-// New creates a logger and its resource cleanup function.
-func New(config Config) (*slog.Logger, Cleanup, error) {
-	logger, cleanup, _, err := NewWithDiagnostics(config)
-
-	return logger, cleanup, err
-}
-
-// NewWithDiagnostics creates a logger, its cleanup function and a
-// read-only diagnostic handle. On initialization failure, all three
-// result values are nil.
-func NewWithDiagnostics(config Config) (
-	*slog.Logger, Cleanup, *Diagnostics, error,
-) {
-	return newLoggerWithDiagnostics(
+// New creates a logger with its cleanup, diagnostics, and optional
+// file control handles.
+//
+// On initialization failure, New returns a nil result.
+func New(config Config) (*Result, error) {
+	return newLogger(
 		config,
 		os.Stderr,
-		filesink.NewLumberjack,
+		filesink.NewFileSink,
 	)
 }
 
 func newLogger(
 	config Config,
-	openBackend filesink.Factory,
-) (*slog.Logger, Cleanup, error) {
-	return newLoggerWithDependencies(
-		config,
-		os.Stderr,
-		openBackend,
-	)
-}
-
-func newLoggerWithDependencies(
-	config Config,
 	consoleWriter io.Writer,
 	openBackend filesink.Factory,
-) (*slog.Logger, Cleanup, error) {
-	logger, cleanup, _, err := newLoggerWithDiagnostics(
-		config,
-		consoleWriter,
-		openBackend,
-	)
-
-	return logger, cleanup, err
-}
-
-func newLoggerWithDiagnostics(
-	config Config,
-	consoleWriter io.Writer,
-	openBackend filesink.Factory,
-) (*slog.Logger, Cleanup, *Diagnostics, error) {
+) (*Result, error) {
 	var handlers []slog.Handler
 
 	manager := &lifecycle.Manager{}
+	diagnostics := &Diagnostics{}
 
-	var consoleState *observation.State
-	var fileState *observation.State
+	var fileControl *FileControl
 
-	if config.Console {
+	if config.Console != nil {
+		settings := *config.Console
+
 		handler := console.New(
 			consoleWriter,
 			console.Config{
-				JSON:      config.ConsoleJSON,
-				Level:     config.Level,
-				AddSource: config.AddSource,
+				JSON:      settings.JSON,
+				Level:     settings.Level,
+				AddSource: settings.AddSource,
 			},
 		)
 
-		consoleState = &observation.State{}
+		diagnostics.console = &observation.State{}
 
 		handlers = append(
 			handlers,
-			observation.NewHandler(handler, consoleState),
+			observation.NewHandler(
+				handler,
+				diagnostics.console,
+			),
 		)
 	}
 
-	if config.File != "" {
+	if config.File != nil {
+		settings := *config.File
+		policy := resolveFilePolicy(settings.Policy)
+
 		sink, err := filesink.Open(
 			filesink.Config{
-				Filename:   config.File,
-				MaxBytes:   100 * 1024 * 1024,
-				MaxBackups: 5,
-				MaxAge:     30 * 24 * time.Hour,
-				Compress:   true,
+				Filename:            settings.Filename,
+				MaxBytes:            policy.Rotation.MaxBytes,
+				MaxBackups:          policy.Retention.MaxBackups,
+				MaxAge:              policy.Retention.MaxAge,
+				MaxTotalBytes:       policy.Retention.MaxTotalBytes,
+				Compress:            policy.Compression,
+				MaintenanceInterval: policy.Maintenance.Interval,
+				BufferMaxBytes:      policy.Buffer.MaxBytes,
+				BufferMaxDelay:      policy.Buffer.MaxDelay,
 			},
 			openBackend,
 		)
 		if err != nil {
-			return nil, nil, nil, errors.Join(
+			return nil, errors.Join(
 				fmt.Errorf("initialize file sink: %w", err),
 				manager.Close(),
 			)
 		}
 
 		if err := manager.Register(sink.Close); err != nil {
-			return nil, nil, nil, errors.Join(
+			return nil, errors.Join(
 				fmt.Errorf("register file sink cleanup: %w", err),
 				sink.Close(),
 				manager.Close(),
 			)
 		}
 
-		fileHandler := slog.NewJSONHandler(
+		handler := slog.NewJSONHandler(
 			sink,
 			&slog.HandlerOptions{
-				Level:     config.FileLevel,
-				AddSource: config.AddSource,
+				Level:     settings.Level,
+				AddSource: settings.AddSource,
 			},
 		)
 
-		fileState = &observation.State{}
+		diagnostics.file = &observation.State{}
+		diagnostics.backend = sink
+
+		fileControl = &FileControl{
+			backend: sink,
+		}
 
 		handlers = append(
 			handlers,
-			observation.NewHandler(fileHandler, fileState),
+			observation.NewHandler(
+				handler,
+				diagnostics.file,
+			),
 		)
 	}
 
@@ -148,6 +134,7 @@ func newLoggerWithDiagnostics(
 
 	if len(config.DefaultAttrs) > 0 {
 		args := make([]any, len(config.DefaultAttrs))
+
 		for i, attr := range config.DefaultAttrs {
 			args[i] = attr
 		}
@@ -156,41 +143,32 @@ func newLoggerWithDiagnostics(
 	}
 
 	if config.Build != nil {
+		build := *config.Build
+
 		logger = logger.With(slog.Attr{
 			Key: "build",
 			Value: slog.GroupValue(
-				slog.String("version", config.Build.Version),
-				slog.String("commit", config.Build.Commit),
-				slog.String("date", config.Build.Date),
+				slog.String("version", build.Version),
+				slog.String("commit", build.Commit),
+				slog.String("date", build.Date),
 				slog.String("go", runtime.Version()),
 			),
 		})
 	}
 
 	cleanup := sync.OnceValue(func() error {
-		var errs []error
+		resourceErr := manager.Close()
 
-		if err := manager.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("resource cleanup: %w", err))
-		}
-
-		if consoleState != nil {
-			if err := consoleState.Snapshot().Err(); err != nil {
-				errs = append(errs, fmt.Errorf("console runtime: %w", err))
-			}
-		}
-
-		if fileState != nil {
-			if err := fileState.Snapshot().Err(); err != nil {
-				errs = append(errs, fmt.Errorf("file runtime: %w", err))
-			}
-		}
-
-		return errors.Join(errs...)
+		return collectCleanupErrors(
+			resourceErr,
+			diagnostics.Snapshot(),
+		)
 	})
 
-	return logger, cleanup, &Diagnostics{
-		console: consoleState,
-		file:    fileState,
+	return &Result{
+		Logger:      logger,
+		Cleanup:     cleanup,
+		Diagnostics: diagnostics,
+		File:        fileControl,
 	}, nil
 }

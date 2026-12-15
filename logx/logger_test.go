@@ -10,13 +10,14 @@ import (
 )
 
 func TestLogger_ZeroValueConfig(t *testing.T) {
-	logger, cleanup, err := New(Config{})
+	result, err := New(Config{})
 	if err != nil {
 		t.Fatalf("initialize empty logger: %v", err)
 	}
 
-	if logger == nil || cleanup == nil {
-		t.Fatal("expected a valid logger and cleanup function")
+	if result == nil || result.Logger == nil || result.Cleanup == nil ||
+		result.Diagnostics == nil || result.File != nil {
+		t.Fatal("expected a complete no-op logger result")
 	}
 
 	ctx := context.Background()
@@ -27,14 +28,14 @@ func TestLogger_ZeroValueConfig(t *testing.T) {
 		slog.LevelWarn,
 		slog.LevelError,
 	} {
-		if logger.Enabled(ctx, level) {
+		if result.Logger.Enabled(ctx, level) {
 			t.Errorf("empty logger enabled for level %v", level)
 		}
 
-		logger.Log(ctx, level, "discarded event")
+		result.Logger.Log(ctx, level, "discarded event")
 	}
 
-	if err := cleanup(); err != nil {
+	if err := result.Cleanup(); err != nil {
 		t.Fatalf("cleanup empty logger: %v", err)
 	}
 }
@@ -59,8 +60,8 @@ func TestLogger_ExistingFilePreservation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger, cleanup, err := New(Config{
-		File: path,
+	result, err := New(Config{
+		File: &FileConfig{Filename: path},
 	})
 	if err != nil {
 		t.Fatalf("initialize logger: %v", err)
@@ -70,7 +71,7 @@ func TestLogger_ExistingFilePreservation(t *testing.T) {
 
 	t.Cleanup(func() {
 		if !cleaned {
-			if err := cleanup(); err != nil {
+			if err := result.Cleanup(); err != nil {
 				t.Errorf("cleanup logger: %v", err)
 			}
 		}
@@ -85,9 +86,9 @@ func TestLogger_ExistingFilePreservation(t *testing.T) {
 		t.Fatal("initialization modified existing file content")
 	}
 
-	logger.Info("appended event")
+	result.Logger.Info("appended event")
 
-	err = cleanup()
+	err = result.Cleanup()
 	cleaned = true
 
 	if err != nil {
@@ -109,16 +110,14 @@ func TestLogger_ExistingFilePreservation(t *testing.T) {
 }
 
 func TestLogger_DirectoryAsLogFile(t *testing.T) {
-	t.Skip("LF-01: deferred until GLX-06 go-filesink integration")
 	path := t.TempDir()
 
 	assertLoggerInitializationFailure(t, Config{
-		File: path,
+		File: &FileConfig{Filename: path},
 	})
 }
 
 func TestLogger_FileAsParentDirectory(t *testing.T) {
-	t.Skip("LF-01: deferred until GLX-06 go-filesink integration")
 	parent := filepath.Join(t.TempDir(), "parent")
 
 	if err := os.WriteFile(parent, []byte("file"), 0600); err != nil {
@@ -126,32 +125,26 @@ func TestLogger_FileAsParentDirectory(t *testing.T) {
 	}
 
 	assertLoggerInitializationFailure(t, Config{
-		File: filepath.Join(parent, "test.log"),
+		File: &FileConfig{Filename: filepath.Join(parent, "test.log")},
 	})
 }
 
 func assertLoggerInitializationFailure(t *testing.T, cfg Config) {
 	t.Helper()
 
-	logger, cleanup, err := New(cfg)
+	result, err := New(cfg)
 
-	if cleanup != nil {
-		t.Cleanup(func() {
-			if err := cleanup(); err != nil {
-				t.Errorf("cleanup unexpected logger: %v", err)
-			}
-		})
+	if result != nil {
+		if result.Cleanup != nil {
+			t.Cleanup(func() {
+				if err := result.Cleanup(); err != nil {
+					t.Errorf("cleanup unexpected logger: %v", err)
+				}
+			})
+		}
+		t.Error("expected nil result after initialization failure")
 	}
-
 	if err == nil {
 		t.Error("expected an initialization error")
-	}
-
-	if logger != nil {
-		t.Error("expected nil logger after initialization failure")
-	}
-
-	if cleanup != nil {
-		t.Error("expected nil cleanup after initialization failure")
 	}
 }

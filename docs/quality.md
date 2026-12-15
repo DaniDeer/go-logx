@@ -1356,3 +1356,108 @@ pull-request, and declarative-first engineering requirements.
 
 GLX-06 remains open until the functional, performance, security,
 documentation, and native platform acceptance requirements are met.
+
+### GLX-06.6 - Integrated Implementation Checkpoint
+
+The replacement file sink integration is implemented as of
+2026-12-15. Complete GLX-06 acceptance remains pending.
+
+This checkpoint records the implementation and local validation
+evidence established on the GLX-06 integration feature branch.
+Earlier qualification records remain historical evidence.
+
+#### Implementation Status
+
+| Milestone | Status |
+| --------- | ------ |
+| GLX-06.1 | Architecture and acceptance contracts established |
+| GLX-06.2 | Public configuration and default policy implemented |
+| GLX-06.3 | go-filesink v0.3.0 adapter implemented |
+| GLX-06.4 | Diagnostic snapshots and file control implemented |
+| GLX-06.5 | Factory integration and cleanup implemented |
+| GLX-06.6 | Integrated regression and documentation migration in progress |
+| GLX-06.7 | Pending |
+| GLX-06.8 | Pending |
+| GLX-06.9 | Pending |
+
+#### Established Validation Evidence
+
+Local validation completed on Linux AMD64 with the canonical
+development toolchain.
+
+| Validation | Result |
+| ---------- | ------ |
+| Library build | Passed |
+| Internal file sink adapter race tests | Passed |
+| Internal file sink adapter statement coverage | 100.0% |
+| Integrated logx package race tests | Passed |
+| Root-module build | Passed |
+| Root-module race regression | Passed, one repetition |
+| Public FileControl qualification | Passed, 3 tests and 16 subtests |
+| Standalone pkg-errors example build | Passed |
+| Markdown linting | Passed, 20 files, zero errors |
+| Local documentation links | Passed, 56 valid links |
+| Strict Zensical build | Passed |
+| Bundled Mermaid runtime and notices | Passed |
+| Generated-site links | Passed, 695 valid links |
+
+The standalone pkg-errors example module contains no test files.
+Its build establishes compilation compatibility rather than
+independent functional test coverage.
+
+The documentation evidence above predates this checkpoint update.
+
+#### Logger Factory Finding Reassessment
+
+The following reassessment supplements the historical internal
+sink architecture checkpoint.
+
+| Finding | Current evidence |
+| ------- | ---------------- |
+| LF-01 | Eager acquisition implemented; previously deferred tests enabled and passed locally |
+| LF-02 | Backend-owned final delivery and resource release integrated |
+| LF-03 | Write and close synchronization delegated to go-filesink |
+| LF-04 | Concurrent cleanup result preservation passed locally |
+| LF-05 | Shared lifecycle manager retained; regression passed |
+| LF-06 | Explicit configuration and maintenance policy implemented |
+| LF-07 | Disabled logger contract passed locally |
+| LF-08 | Independent diagnostic histories implemented and tested locally |
+| LF-09 | Explicit buffering and synchronization policies implemented |
+| LF-10 | Backend-owned terminal lifecycle integrated and tested locally |
+
+These results do not establish final closure of findings requiring
+additional native, performance, or backend integration evidence.
+
+#### Responsibility Boundary
+
+The integration delegates file acquisition, record delivery,
+buffering, scheduling, maintenance, synchronization, rotation,
+retention, compression, and resource release to go-filesink.
+
+The transitional ManagedSink implementation and Lumberjack adapter
+have been removed from the production implementation.
+
+The logger retains responsibility for handler composition,
+configuration translation, handler failure observation, diagnostic
+translation, and logger-level resource ownership.
+
+No additional file delivery infrastructure has been introduced.
+
+#### Remaining Qualification
+
+- Root-module dependency cleanup and Lumberjack removal.
+- Complete integrated regression after dependency cleanup.
+- Real-backend file control and concurrent lifecycle qualification.
+- Integrated delivery integrity, rotation, retention, and compression.
+- Integrated maintenance and buffered delivery diagnostics.
+- Performance comparison and bounded resource qualification.
+- Public API documentation consistency.
+- Canonical quality gates and security reassessment.
+- Native platform qualification and required hosted checks.
+- Final GLX-06 acceptance review.
+
+The accepted default file policy remains unchanged and subject to
+performance qualification.
+
+This checkpoint does not establish release readiness or authorize
+publication.

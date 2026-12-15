@@ -30,6 +30,7 @@ func (w *observationConsoleWriter) Write(p []byte) (int, error) {
 
 func (w *observationConsoleWriter) Close() error {
 	w.closeCalls++
+
 	return nil
 }
 
@@ -40,8 +41,13 @@ func TestLoggerObservation_FileRuntimeFailure(t *testing.T) {
 		writeErr: fault,
 	}
 
-	logger, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -50,10 +56,10 @@ func TestLoggerObservation_FileRuntimeFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("failed record")
-	logger.With("component", "derived").Warn("derived failure")
+	result.Logger.Info("failed record")
+	result.Logger.With("component", "derived").Warn("derived failure")
 
-	if err := cleanup(); !errors.Is(err, fault) {
+	if err := result.Cleanup(); !errors.Is(err, fault) {
 		t.Errorf("missing file runtime failure: %v", err)
 	}
 
@@ -72,10 +78,11 @@ func TestLoggerObservation_ConsoleRuntimeFailure(t *testing.T) {
 		fault: fault,
 	}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console:     true,
-			ConsoleJSON: true,
+			Console: &ConsoleConfig{
+				JSON: true,
+			},
 		},
 		writer,
 		nil,
@@ -84,9 +91,9 @@ func TestLoggerObservation_ConsoleRuntimeFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("failed console record")
+	result.Logger.Info("failed console record")
 
-	if err := cleanup(); !errors.Is(err, fault) {
+	if err := result.Cleanup(); !errors.Is(err, fault) {
 		t.Errorf("missing console runtime failure: %v", err)
 	}
 
@@ -100,20 +107,36 @@ func TestLoggerObservation_AggregatedFailurePhases(t *testing.T) {
 	consoleFault := errors.New("console delivery fault")
 	fileFault := errors.New("file delivery fault")
 	closeFault := errors.New("file cleanup fault")
+	bufferedFault := errors.New("buffered delivery fault")
+	maintenanceFault := errors.New("archive maintenance fault")
 
 	writer := &observationConsoleWriter{
 		fault: consoleFault,
 	}
 
-	backend := &fakeFileBackend{
-		writeErr: fileFault,
-		closeErr: closeFault,
+	backend := &diagnosticFileBackend{
+		fakeFileBackend: fakeFileBackend{
+			writeErr: fileFault,
+			closeErr: closeFault,
+		},
+		delivery: filesink.FailureHistory{
+			Count: 1,
+			First: bufferedFault,
+			Last:  bufferedFault,
+		},
+		maintenance: filesink.FailureHistory{
+			Count: 1,
+			First: maintenanceFault,
+			Last:  maintenanceFault,
+		},
 	}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			File:    "test.log",
+			Console: &ConsoleConfig{},
+			File: &FileConfig{
+				Filename: "test.log",
+			},
 		},
 		writer,
 		func(filesink.Config) (filesink.Backend, error) {
@@ -131,7 +154,7 @@ func TestLoggerObservation_AggregatedFailurePhases(t *testing.T) {
 		0,
 	)
 
-	err = logger.Handler().Handle(t.Context(), record)
+	err = result.Logger.Handler().Handle(t.Context(), record)
 
 	for _, fault := range []error{consoleFault, fileFault} {
 		if !errors.Is(err, fault) {
@@ -140,33 +163,39 @@ func TestLoggerObservation_AggregatedFailurePhases(t *testing.T) {
 		}
 	}
 
-	completed := cleanup()
-
-	for _, fault := range []error{
-		consoleFault,
-		fileFault,
-		closeFault,
-	} {
-		if !errors.Is(completed, fault) {
-			t.Errorf("cleanup lost failure cause %v: %v",
-				fault, completed)
-		}
-	}
+	completed := result.Cleanup()
 
 	if completed == nil {
 		t.Fatal("expected aggregated cleanup failure")
 	}
 
+	faults := []struct {
+		domain string
+		cause  error
+	}{
+		{"resource cleanup", closeFault},
+		{"console delivery", consoleFault},
+		{"file delivery", fileFault},
+		{"file buffered delivery", bufferedFault},
+		{"file maintenance", maintenanceFault},
+	}
+
 	message := completed.Error()
 
-	for _, phase := range []string{
-		"console runtime",
-		"file runtime",
-		"resource cleanup",
-	} {
-		if !strings.Contains(message, phase) {
-			t.Errorf("cleanup missing failure phase %q: %v",
-				phase, completed)
+	for _, fault := range faults {
+		if !errors.Is(completed, fault.cause) {
+			t.Errorf("cleanup lost %s cause: %v",
+				fault.domain, completed)
+		}
+
+		if !strings.Contains(message, fault.domain+":") {
+			t.Errorf("cleanup missing failure domain %q: %v",
+				fault.domain, completed)
+		}
+
+		if got := strings.Count(message, fault.cause.Error()); got != 1 {
+			t.Errorf("%s cause reported %d times; want 1",
+				fault.domain, got)
 		}
 	}
 }
@@ -180,8 +209,13 @@ func TestLoggerObservation_BoundedRuntimeHistory(t *testing.T) {
 		writeErr: first,
 	}
 
-	logger, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -190,23 +224,31 @@ func TestLoggerObservation_BoundedRuntimeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("first failure")
+	result.Logger.Info("first failure")
 
 	backend.mu.Lock()
 	backend.writeErr = middle
 	backend.mu.Unlock()
 
 	for range 1000 {
-		logger.Info("intermediate failure")
+		result.Logger.Info("intermediate failure")
 	}
 
 	backend.mu.Lock()
 	backend.writeErr = last
 	backend.mu.Unlock()
 
-	logger.Info("last failure")
+	result.Logger.Info("last failure")
 
-	err = cleanup()
+	history := result.Diagnostics.Snapshot().File.Delivery
+
+	if history.Count != 1002 ||
+		!errors.Is(history.First, first) ||
+		!errors.Is(history.Last, last) {
+		t.Errorf("unexpected bounded failure history: %+v", history)
+	}
+
+	err = result.Cleanup()
 
 	if !errors.Is(err, first) || !errors.Is(err, last) {
 		t.Errorf("missing bounded runtime evidence: %v", err)
@@ -234,10 +276,12 @@ func TestLoggerObservation_PersistentCleanupSnapshot(t *testing.T) {
 
 	backend := &fakeFileBackend{}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			File:    "test.log",
+			Console: &ConsoleConfig{},
+			File: &FileConfig{
+				Filename: "test.log",
+			},
 		},
 		writer,
 		func(filesink.Config) (filesink.Backend, error) {
@@ -248,9 +292,9 @@ func TestLoggerObservation_PersistentCleanupSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("before cleanup")
+	result.Logger.Info("before cleanup")
 
-	completed := cleanup()
+	completed := result.Cleanup()
 
 	if !errors.Is(completed, initialFault) {
 		t.Errorf("missing initial runtime failure: %v", completed)
@@ -265,15 +309,31 @@ func TestLoggerObservation_PersistentCleanupSnapshot(t *testing.T) {
 		0,
 	)
 
-	err = logger.Handler().Handle(t.Context(), record)
+	err = result.Logger.Handler().Handle(t.Context(), record)
 
 	if !errors.Is(err, lateFault) ||
 		!errors.Is(err, fs.ErrClosed) {
 		t.Errorf("unexpected post-cleanup handler result: %v", err)
 	}
 
+	snapshot := result.Diagnostics.Snapshot()
+
+	if snapshot.Console.Delivery.Count != 2 ||
+		!errors.Is(snapshot.Console.Delivery.First, initialFault) ||
+		!errors.Is(snapshot.Console.Delivery.Last, lateFault) {
+		t.Errorf("unexpected live console diagnostics: %+v",
+			snapshot.Console)
+	}
+
+	if snapshot.File.Delivery.Count != 1 ||
+		!errors.Is(snapshot.File.Delivery.First, fs.ErrClosed) ||
+		!errors.Is(snapshot.File.Delivery.Last, fs.ErrClosed) {
+		t.Errorf("unexpected live file diagnostics: %+v",
+			snapshot.File)
+	}
+
 	for range 5 {
-		err := cleanup()
+		err := result.Cleanup()
 
 		if !errors.Is(err, initialFault) {
 			t.Errorf("cleanup lost initial failure: %v", err)
@@ -305,10 +365,12 @@ func TestLoggerObservation_PersistentCleanupSnapshot(t *testing.T) {
 func TestLoggerObservation_SuccessfulCleanupRemainsSuccessful(t *testing.T) {
 	backend := &fakeFileBackend{}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			File:    "test.log",
+			Console: &ConsoleConfig{},
+			File: &FileConfig{
+				Filename: "test.log",
+			},
 		},
 		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
@@ -319,16 +381,16 @@ func TestLoggerObservation_SuccessfulCleanupRemainsSuccessful(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("successful delivery")
+	result.Logger.Info("successful delivery")
 
-	if err := cleanup(); err != nil {
+	if err := result.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
 
-	logger.Info("post-cleanup delivery")
+	result.Logger.Info("post-cleanup delivery")
 
 	for range 3 {
-		if err := cleanup(); err != nil {
+		if err := result.Cleanup(); err != nil {
 			t.Errorf("completed successful cleanup changed: %v", err)
 		}
 	}
@@ -341,8 +403,13 @@ func TestLoggerObservation_SingleFailureReportedOnce(t *testing.T) {
 		writeErr: fault,
 	}
 
-	logger, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -351,9 +418,9 @@ func TestLoggerObservation_SingleFailureReportedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("single failed delivery")
+	result.Logger.Info("single failed delivery")
 
-	err = cleanup()
+	err = result.Cleanup()
 
 	if !errors.Is(err, fault) {
 		t.Fatalf("missing single runtime failure: %v", err)

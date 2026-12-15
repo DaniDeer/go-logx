@@ -1,35 +1,122 @@
 package logx
 
-import "log/slog"
+import (
+	"log/slog"
+	"time"
+)
 
 // BuildInfo holds build-time metadata injected via -ldflags.
-// When set in Config.Build, all log lines carry a "build" group containing
-// these fields plus the Go runtime version (build.go) added automatically.
-//
-// Typical ldflags usage:
-//
-//	go build -ldflags "-X main.version=v1.2.3 -X main.commit=abc123 -X main.date=2024-01-15T10:00:00Z"
+// When set in Config.Build, all log lines carry a "build" group
+// containing these fields and the Go runtime version.
 type BuildInfo struct {
-	Version string // semantic version, e.g. "v1.2.3"
-	Commit  string // git commit SHA, e.g. "abc123def"
-	Date    string // build timestamp, e.g. "2024-01-15T10:00:00Z"
+	Version string
+	Commit  string
+	Date    string
 }
 
+// Config describes logger outputs and static enrichment.
+// Nil output configurations disable their respective outputs.
+// The zero value produces a valid no-op logger.
 type Config struct {
-	Level       slog.Level // The minimum log level to output. For example, if set to slog.LevelInfo, then only logs with level Info and above (e.g., Warning, Error) will be output.
-	AddSource   bool       // Whether to include the source file and line number in the log output.
-	Console     bool       // Whether to output logs to the console.
-	ConsoleJSON bool       // Whether to output logs in JSON format to the console.
-
-	File      string     // The file to output logs to. If empty, logs will not be written to a file.
-	FileLevel slog.Level // The minimum log level to output to the file.
-
-	// DefaultAttrs are attached to every log line emitted by the returned logger.
-	// Use this for static, process-wide fields such as service name, region, or environment.
-	// Example: []slog.Attr{slog.String("service", "order-api"), slog.String("region", "eu-west-1")}
+	Console      *ConsoleConfig
+	File         *FileConfig
 	DefaultAttrs []slog.Attr
+	Build        *BuildInfo
+}
 
-	// Build, when non-nil, adds a "build" group to every log line containing
-	// version, commit, date, and the Go runtime version (build.go).
-	Build *BuildInfo
+// ConsoleConfig describes console filtering and formatting.
+// The zero value selects text output at INFO level without
+// source information.
+type ConsoleConfig struct {
+	Level     slog.Level
+	AddSource bool
+	JSON      bool
+}
+
+// FileConfig describes structured JSON file output.
+// Filename is required. A nil Policy selects DefaultFilePolicy.
+type FileConfig struct {
+	Filename  string
+	Level     slog.Level
+	AddSource bool
+	Policy    *FilePolicy
+}
+
+// FilePolicy describes file sink behavior independently of
+// the underlying backend.
+//
+// An explicit zero value selects direct record delivery without
+// automatic rotation, retention, compression, or scheduled
+// maintenance. Explicit policies are not merged with defaults.
+type FilePolicy struct {
+	Rotation    RotationPolicy
+	Retention   RetentionPolicy
+	Compression bool
+	Maintenance MaintenancePolicy
+	Buffer      BufferPolicy
+}
+
+// RotationPolicy configures automatic file rotation.
+type RotationPolicy struct {
+	// MaxBytes is the active file rotation threshold in bytes.
+	// Zero disables automatic rotation.
+	MaxBytes int64
+}
+
+// RetentionPolicy configures completed archive retention.
+// Zero values disable their respective limits.
+type RetentionPolicy struct {
+	MaxBackups    int
+	MaxAge        time.Duration
+	MaxTotalBytes int64
+}
+
+// MaintenancePolicy configures backend maintenance scheduling.
+type MaintenancePolicy struct {
+	// Interval selects periodic maintenance when positive.
+	// Zero selects manual maintenance.
+	Interval time.Duration
+}
+
+// BufferPolicy configures backend-owned record buffering.
+type BufferPolicy struct {
+	// MaxBytes bounds pending buffered payload bytes.
+	// Zero selects direct record delivery.
+	MaxBytes int
+
+	// MaxDelay enables timed delivery when positive and requires
+	// positive MaxBytes. It is a scheduling objective, not a deadline.
+	MaxDelay time.Duration
+}
+
+// DefaultFilePolicy returns an independent default file policy.
+func DefaultFilePolicy() FilePolicy {
+	return FilePolicy{
+		Rotation: RotationPolicy{
+			MaxBytes: 100 * 1024 * 1024,
+		},
+		Retention: RetentionPolicy{
+			MaxBackups: 5,
+			MaxAge:     30 * 24 * time.Hour,
+		},
+		Compression: true,
+		Maintenance: MaintenancePolicy{
+			Interval: time.Minute,
+		},
+		Buffer: BufferPolicy{
+			MaxBytes: 8 * 1024,
+			MaxDelay: time.Second,
+		},
+	}
+}
+
+// resolveFilePolicy selects the default policy when no explicit
+// policy is provided. Explicit policies are captured by value
+// without merging individual fields with defaults.
+func resolveFilePolicy(policy *FilePolicy) FilePolicy {
+	if policy == nil {
+		return DefaultFilePolicy()
+	}
+
+	return *policy
 }

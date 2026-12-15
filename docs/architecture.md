@@ -75,14 +75,14 @@ The dependency direction is:
 - logx composes console, filesink, lifecycle, and observation.
 - Those four internal components do not depend on one another.
 - Third-party file backend imports are confined to the backend adapter.
-- The accepted GLX-06 target uses [go-filesink](https://github.com/DaniDeer/go-filesink) as its exclusive file sink backend.
+- The GLX-06 implementation uses [go-filesink](https://github.com/DaniDeer/go-filesink) as its exclusive file sink backend.
 - File sink behavior and internal resource management remain exclusively owned by go-filesink.
-- The existing Lumberjack integration remains transitional until GLX-06 implementation and acceptance are complete.
+- The transitional Lumberjack adapter has been replaced. Integrated acceptance remains pending.
 
 Preserve the independence of errx and logx. Applications must be
 able to use structured errors without adopting the logger factory.
 
-The following diagram describes the accepted GLX-06 target architecture.
+The following diagram describes the implemented GLX-06 integration architecture.
 
 ```mermaid
 flowchart LR
@@ -578,7 +578,7 @@ compatibility assessment and relevant regression tests.
 
 ### Logger Construction
 
-The accepted GLX-06 target exposes a single public logger factory:
+The GLX-06 implementation exposes a single public logger factory:
 
 ```go
 func New(config Config) (*Result, error)
@@ -697,7 +697,7 @@ go-logx defines the consumer-facing policy and translates it into backend config
 
 The default policy remains subject to integrated performance qualification. Changes to accepted defaults require an explicit architectural decision.
 
-These contracts define the accepted GLX-06 target and do not claim that the replacement backend or public API has already been implemented.
+The replacement backend and public API are implemented. Their complete integrated qualification remains pending.
 
 ### Handler Composition
 
@@ -951,8 +951,9 @@ Borrowed console output remains independent of file sink ownership.
 
 ### Backend Migration
 
-The existing Lumberjack integration remains transitional until
-GLX-06 implementation is accepted.
+The transitional Lumberjack adapter has been removed from the
+implementation. Dependency cleanup and final integrated acceptance
+remain pending.
 
 No legacy archive migration or Lumberjack compatibility backend
 is required for the proof-of-concept transition.

@@ -1,5 +1,5 @@
-// Package filesink isolates file sink dependencies and resource
-// lifecycle management from the public logger factory.
+// Package filesink isolates file sink dependencies from the
+// public logging API.
 package filesink
 
 import (
@@ -7,31 +7,46 @@ import (
 	"time"
 )
 
-// Backend is the minimal contract required for file log delivery.
+// Backend defines the file sink operations required by the
+// logging integration.
 //
-// A backend is owned by the component that acquires it.
-// Concurrency and lifecycle guarantees are provided by the managed
-// sink rather than assumed from a third-party implementation.
+// The backend owns operation synchronization, delivery,
+// maintenance, and its internal resource lifecycle.
 type Backend interface {
 	io.WriteCloser
+
+	Flush() error
+	Sync() error
+	Rotate() error
+	Maintain() error
+
+	DeliveryDiagnostics() FailureHistory
+	MaintenanceDiagnostics() FailureHistory
 }
 
-// Config describes file sink settings independently of a concrete
-// backend dependency.
-//
-// Adapters are responsible for translating supported settings and
-// their units into the corresponding backend configuration.
+// FailureHistory represents bounded backend failure evidence.
+type FailureHistory struct {
+	Count uint64
+	First error
+	Last  error
+}
+
+// Config describes file sink policy independently of concrete
+// backend dependency types.
 type Config struct {
-	Filename   string
-	MaxBytes   int64
-	MaxBackups int
-	MaxAge     time.Duration
-	Compress   bool
+	Filename            string
+	MaxBytes            int64
+	MaxBackups          int
+	MaxAge              time.Duration
+	MaxTotalBytes       int64
+	Compress            bool
+	MaintenanceInterval time.Duration
+	BufferMaxBytes      int
+	BufferMaxDelay      time.Duration
 }
 
 // Factory acquires a backend for the supplied configuration.
 //
-// On success, ownership transfers to the caller. On failure, the
-// factory returns no backend and releases any partially acquired
-// resources before returning.
+// On success, ownership transfers to the caller. On failure,
+// the factory releases any partially acquired resources.
 type Factory func(Config) (Backend, error)

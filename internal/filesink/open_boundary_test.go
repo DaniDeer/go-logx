@@ -21,7 +21,7 @@ func TestOpen_RejectTypedNilBackend(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("typed-nil backend returned managed sink")
+		t.Error("typed-nil backend returned backend")
 	}
 }
 
@@ -43,7 +43,7 @@ func TestOpen_FailedFactoryRetainsOwnership(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("failed acquisition returned managed sink")
+		t.Error("failed acquisition returned backend")
 	}
 
 	if backend.writeCalls != 0 || backend.closeCalls != 0 {
@@ -67,6 +67,19 @@ func (b sliceBackend) Close() error {
 	return nil
 }
 
+func (sliceBackend) Flush() error    { return nil }
+func (sliceBackend) Sync() error     { return nil }
+func (sliceBackend) Rotate() error   { return nil }
+func (sliceBackend) Maintain() error { return nil }
+
+func (sliceBackend) DeliveryDiagnostics() FailureHistory {
+	return FailureHistory{}
+}
+
+func (sliceBackend) MaintenanceDiagnostics() FailureHistory {
+	return FailureHistory{}
+}
+
 var _ Backend = sliceBackend(nil)
 
 func TestOpen_RejectNilSliceBackend(t *testing.T) {
@@ -81,7 +94,7 @@ func TestOpen_RejectNilSliceBackend(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("nil slice backend returned managed sink")
+		t.Error("nil slice backend returned backend")
 	}
 }
 
@@ -104,7 +117,9 @@ func TestOpen_AcceptNonNilSliceBackend(t *testing.T) {
 	}
 }
 
-type valueBackend struct{}
+type valueBackend struct {
+	inertBackend
+}
 
 func (valueBackend) Write(p []byte) (int, error) {
 	return len(p), nil

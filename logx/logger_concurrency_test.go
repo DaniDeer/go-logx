@@ -26,17 +26,13 @@ func TestLoggerConcurrency_DerivedDeliveryAndDiagnostics(t *testing.T) {
 		writeErr: fault,
 	}
 
-	logger, cleanup, diagnostics, err :=
-		newLoggerWithDiagnostics(
-			Config{
-				Console: true,
-				File:    "test.log",
-			},
-			io.Discard,
-			func(filesink.Config) (filesink.Backend, error) {
-				return backend, nil
-			},
-		)
+	result, err := newLogger(
+		Config{Console: &ConsoleConfig{}, File: &FileConfig{Filename: "test.log"}},
+		io.Discard,
+		func(filesink.Config) (filesink.Backend, error) {
+			return backend, nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +43,7 @@ func TestLoggerConcurrency_DerivedDeliveryAndDiagnostics(t *testing.T) {
 
 	for worker := range workers {
 		group.Go(func() {
-			derived := logger.With("worker", worker).
+			derived := result.Logger.With("worker", worker).
 				WithGroup("operation")
 
 			<-start
@@ -65,37 +61,37 @@ func TestLoggerConcurrency_DerivedDeliveryAndDiagnostics(t *testing.T) {
 			var previous uint64
 
 			for range records {
-				got := diagnostics.Snapshot()
+				got := result.Diagnostics.Snapshot()
 
 				if !got.Console.Enabled ||
 					!got.File.Enabled {
 					t.Error("configuration changed")
 				}
 
-				if got.Console.Count != 0 ||
-					got.Console.First != nil ||
-					got.Console.Last != nil {
+				if got.Console.Delivery.Count != 0 ||
+					got.Console.Delivery.First != nil ||
+					got.Console.Delivery.Last != nil {
 					t.Errorf("unexpected console failures: %+v",
 						got.Console)
 				}
 
-				if got.File.Count < previous {
+				if got.File.Delivery.Count < previous {
 					t.Errorf("file counter regressed: %d -> %d",
-						previous, got.File.Count)
+						previous, got.File.Delivery.Count)
 				}
 
-				if got.File.Count == 0 {
-					if got.File.First != nil ||
-						got.File.Last != nil {
+				if got.File.Delivery.Count == 0 {
+					if got.File.Delivery.First != nil ||
+						got.File.Delivery.Last != nil {
 						t.Error("inconsistent empty file snapshot")
 					}
-				} else if !errors.Is(got.File.First, fault) ||
-					!errors.Is(got.File.Last, fault) {
+				} else if !errors.Is(got.File.Delivery.First, fault) ||
+					!errors.Is(got.File.Delivery.Last, fault) {
 					t.Errorf("inconsistent file snapshot: %+v",
 						got.File)
 				}
 
-				previous = got.File.Count
+				previous = got.File.Delivery.Count
 			}
 		})
 	}
@@ -105,20 +101,20 @@ func TestLoggerConcurrency_DerivedDeliveryAndDiagnostics(t *testing.T) {
 
 	const want = workers * records
 
-	got := diagnostics.Snapshot()
+	got := result.Diagnostics.Snapshot()
 
-	if got.File.Count != want ||
-		!errors.Is(got.File.First, fault) ||
-		!errors.Is(got.File.Last, fault) {
+	if got.File.Delivery.Count != want ||
+		!errors.Is(got.File.Delivery.First, fault) ||
+		!errors.Is(got.File.Delivery.Last, fault) {
 		t.Errorf("file diagnostics = %+v; want count %d",
 			got.File, want)
 	}
 
-	if got.Console.Count != 0 {
+	if got.Console.Delivery.Count != 0 {
 		t.Error("file failure affected console diagnostics")
 	}
 
-	if err := cleanup(); !errors.Is(err, fault) {
+	if err := result.Cleanup(); !errors.Is(err, fault) {
 		t.Errorf("cleanup lost runtime failure: %v", err)
 	}
 
@@ -132,8 +128,13 @@ func TestLoggerConcurrency_DerivedDeliveryAndDiagnostics(t *testing.T) {
 
 // blockingLifecycleBackend exposes an active write boundary.
 // Atomic counters allow the test to inspect lifecycle progress
-// independently of the managed sink mutex.
+// independently of the test backend mutex.
 type blockingLifecycleBackend struct {
+	inertFileOperations
+
+	mu     sync.Mutex
+	closed bool
+
 	entered chan struct{}
 	release chan struct{}
 
@@ -146,6 +147,13 @@ type blockingLifecycleBackend struct {
 var _ filesink.Backend = (*blockingLifecycleBackend)(nil)
 
 func (b *blockingLifecycleBackend) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.closed {
+		return 0, fs.ErrClosed
+	}
+
 	b.writes.Add(1)
 
 	close(b.entered)
@@ -155,7 +163,11 @@ func (b *blockingLifecycleBackend) Write(p []byte) (int, error) {
 }
 
 func (b *blockingLifecycleBackend) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	b.closes.Add(1)
+	b.closed = true
 
 	return b.closeErr
 }
@@ -171,22 +183,18 @@ func TestLoggerConcurrency_CleanupWaitsForActiveWrite(t *testing.T) {
 		closeErr: closeFault,
 	}
 
-	logger, cleanup, diagnostics, err :=
-		newLoggerWithDiagnostics(
-			Config{
-				Console: true,
-				File:    "test.log",
-			},
-			io.Discard,
-			func(filesink.Config) (filesink.Backend, error) {
-				return backend, nil
-			},
-		)
+	result, err := newLogger(
+		Config{Console: &ConsoleConfig{}, File: &FileConfig{Filename: "test.log"}},
+		io.Discard,
+		func(filesink.Config) (filesink.Backend, error) {
+			return backend, nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	derived := logger.With("component", "active writer")
+	derived := result.Logger.With("component", "active writer")
 
 	writeResult := make(chan error, 1)
 	cleanupResults := make(chan error, callers)
@@ -212,7 +220,7 @@ func TestLoggerConcurrency_CleanupWaitsForActiveWrite(t *testing.T) {
 	for range callers {
 		go func() {
 			cleanupStarted <- struct{}{}
-			cleanupResults <- cleanup()
+			cleanupResults <- result.Cleanup()
 		}()
 	}
 
@@ -240,9 +248,9 @@ func TestLoggerConcurrency_CleanupWaitsForActiveWrite(t *testing.T) {
 		t.Error("blocked write returned prematurely")
 	}
 
-	before := diagnostics.Snapshot()
+	before := result.Diagnostics.Snapshot()
 
-	if before.Console.Count != 0 || before.File.Count != 0 {
+	if before.Console.Delivery.Count != 0 || before.File.Delivery.Count != 0 {
 		t.Errorf("unexpected active-write diagnostics: %+v", before)
 	}
 
@@ -292,17 +300,17 @@ func TestLoggerConcurrency_CleanupWaitsForActiveWrite(t *testing.T) {
 			err)
 	}
 
-	after := diagnostics.Snapshot()
+	after := result.Diagnostics.Snapshot()
 
-	if after.Console.Count != 0 ||
-		after.File.Count != 1 ||
-		!errors.Is(after.File.First, fs.ErrClosed) ||
-		!errors.Is(after.File.Last, fs.ErrClosed) {
+	if after.Console.Delivery.Count != 0 ||
+		after.File.Delivery.Count != 1 ||
+		!errors.Is(after.File.Delivery.First, fs.ErrClosed) ||
+		!errors.Is(after.File.Delivery.Last, fs.ErrClosed) {
 		t.Errorf("unexpected post-cleanup diagnostics: %+v",
 			after)
 	}
 
-	err = cleanup()
+	err = result.Cleanup()
 
 	if !errors.Is(err, completed) ||
 		errors.Is(err, fs.ErrClosed) {
@@ -312,7 +320,7 @@ func TestLoggerConcurrency_CleanupWaitsForActiveWrite(t *testing.T) {
 
 	if backend.writes.Load() != 1 ||
 		backend.closes.Load() != 1 {
-		t.Error("closed backend was accessed again")
+		t.Error("closed backend accepted another write or close")
 	}
 }
 
@@ -332,23 +340,19 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 		closeErr: closeFault,
 	}
 
-	logger, cleanup, diagnostics, err :=
-		newLoggerWithDiagnostics(
-			Config{
-				Console: true,
-				File:    "test.log",
-			},
-			io.Discard,
-			func(filesink.Config) (filesink.Backend, error) {
-				return backend, nil
-			},
-		)
+	result, err := newLogger(
+		Config{Console: &ConsoleConfig{}, File: &FileConfig{Filename: "test.log"}},
+		io.Discard,
+		func(filesink.Config) (filesink.Backend, error) {
+			return backend, nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Establish a known runtime failure before cleanup can begin.
-	logger.Info("initial delivery failure")
+	result.Logger.Info("initial delivery failure")
 
 	var group sync.WaitGroup
 
@@ -360,7 +364,7 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 
 	for worker := range workers {
 		group.Go(func() {
-			derived := logger.With("worker", worker)
+			derived := result.Logger.With("worker", worker)
 
 			<-start
 
@@ -398,28 +402,28 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 			var previous uint64 = 1
 
 			for range records {
-				got := diagnostics.Snapshot()
+				got := result.Diagnostics.Snapshot()
 
-				if got.Console.Count != 0 {
+				if got.Console.Delivery.Count != 0 {
 					t.Error("file failure affected console state")
 				}
 
-				if got.File.Count < previous {
+				if got.File.Delivery.Count < previous {
 					t.Errorf("counter regressed: %d -> %d",
-						previous, got.File.Count)
+						previous, got.File.Delivery.Count)
 				}
 
-				if !errors.Is(got.File.First, runtimeFault) {
+				if !errors.Is(got.File.Delivery.First, runtimeFault) {
 					t.Error("first runtime failure was lost")
 				}
 
-				if !errors.Is(got.File.Last, runtimeFault) &&
-					!errors.Is(got.File.Last, fs.ErrClosed) {
+				if !errors.Is(got.File.Delivery.Last, runtimeFault) &&
+					!errors.Is(got.File.Delivery.Last, fs.ErrClosed) {
 					t.Errorf("unexpected last failure: %v",
-						got.File.Last)
+						got.File.Delivery.Last)
 				}
 
-				previous = got.File.Count
+				previous = got.File.Delivery.Count
 			}
 		})
 	}
@@ -428,7 +432,7 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 		group.Go(func() {
 			<-start
 
-			cleanupResults <- cleanup()
+			cleanupResults <- result.Cleanup()
 		})
 	}
 
@@ -464,14 +468,14 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 			runtimeCount, closedCount, attempts)
 	}
 
-	got := diagnostics.Snapshot()
+	got := result.Diagnostics.Snapshot()
 
-	if got.File.Count != 1+attempts {
+	if got.File.Delivery.Count != 1+attempts {
 		t.Errorf("file observations = %d; want %d",
-			got.File.Count, 1+attempts)
+			got.File.Delivery.Count, 1+attempts)
 	}
 
-	if got.Console.Count != 0 {
+	if got.Console.Delivery.Count != 0 {
 		t.Error("unexpected console delivery failures")
 	}
 
@@ -482,14 +486,14 @@ func TestLoggerConcurrency_DeliveryCleanupAndSnapshots(t *testing.T) {
 			writes, closes, 1+int(runtimeCount))
 	}
 
-	logger.Info("late post-cleanup delivery")
+	result.Logger.Info("late post-cleanup delivery")
 
-	if got := diagnostics.Snapshot().File.Count; got != 2+attempts {
+	if got := result.Diagnostics.Snapshot().File.Delivery.Count; got != 2+attempts {
 		t.Errorf("post-cleanup observations = %d; want %d",
 			got, 2+attempts)
 	}
 
-	if err := cleanup(); !errors.Is(err, completed) {
+	if err := result.Cleanup(); !errors.Is(err, completed) {
 		t.Errorf("completed cleanup changed: %v", err)
 	}
 }

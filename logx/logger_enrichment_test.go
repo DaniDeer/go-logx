@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/DaniDeer/go-logx/internal/filesink"
 )
 
 // factoryRecords creates a logger through New, emits multiple records,
@@ -15,11 +17,15 @@ import (
 func factoryRecords(t *testing.T, cfg Config) []map[string]any {
 	t.Helper()
 
-	cfg.Console = false
-	cfg.File = filepath.Join(t.TempDir(), "test.log")
-	cfg.FileLevel = slog.LevelDebug
+	filename := filepath.Join(t.TempDir(), "test.log")
 
-	logger, cleanup, err := New(cfg)
+	cfg.Console = nil
+	cfg.File = &FileConfig{
+		Filename: filename,
+		Level:    slog.LevelDebug,
+	}
+
+	result, err := New(cfg)
 	if err != nil {
 		t.Fatalf("initialize logger: %v", err)
 	}
@@ -28,24 +34,24 @@ func factoryRecords(t *testing.T, cfg Config) []map[string]any {
 
 	t.Cleanup(func() {
 		if !cleaned {
-			if err := cleanup(); err != nil {
+			if err := result.Cleanup(); err != nil {
 				t.Errorf("cleanup logger: %v", err)
 			}
 		}
 	})
 
-	logger.Debug("first record")
-	logger.Info("second record")
-	logger.Error("third record")
+	result.Logger.Debug("first record")
+	result.Logger.Info("second record")
+	result.Logger.Error("third record")
 
-	err = cleanup()
+	err = result.Cleanup()
 	cleaned = true
 
 	if err != nil {
 		t.Fatalf("cleanup logger: %v", err)
 	}
 
-	data, err := os.ReadFile(cfg.File)
+	data, err := os.ReadFile(filename) //nolint:gosec // G304: path is confined to t.TempDir with a constant filename.
 	if err != nil {
 		t.Fatalf("read log file: %v", err)
 	}
@@ -180,6 +186,137 @@ func TestLogger_DefaultAttrsAndBuildInfo(t *testing.T) {
 		}
 
 		assertBuildInfo(t, record, info)
+	}
+}
+
+func TestLogger_ConfigurationOwnership(t *testing.T) {
+	writer := &borrowedConsoleWriter{}
+	backend := &fakeFileBackend{}
+
+	policy := DefaultFilePolicy()
+
+	info := BuildInfo{
+		Version: "original-version",
+		Commit:  "original-commit",
+		Date:    "original-date",
+	}
+
+	wantInfo := info
+
+	config := Config{
+		Console: &ConsoleConfig{
+			JSON:      true,
+			Level:     slog.LevelInfo,
+			AddSource: true,
+		},
+		File: &FileConfig{
+			Filename: "original.log",
+			Level:    slog.LevelInfo,
+			Policy:   &policy,
+		},
+		DefaultAttrs: []slog.Attr{
+			slog.String("service", "original-service"),
+		},
+		Build: &info,
+	}
+
+	var acquired filesink.Config
+
+	result, err := newLogger(
+		config,
+		writer,
+		func(settings filesink.Config) (filesink.Backend, error) {
+			acquired = settings
+
+			return backend, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if err := result.Cleanup(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	wantAcquired := acquired
+
+	// Mutating caller-owned configuration after initialization
+	// must not change the initialized logger.
+	*config.Console = ConsoleConfig{
+		Level: slog.LevelError,
+	}
+
+	*config.File = FileConfig{
+		Filename:  "changed.log",
+		Level:     slog.LevelError,
+		AddSource: true,
+	}
+
+	policy = FilePolicy{}
+
+	config.DefaultAttrs[0] = slog.String(
+		"service",
+		"changed-service",
+	)
+
+	info = BuildInfo{
+		Version: "changed-version",
+		Commit:  "changed-commit",
+		Date:    "changed-date",
+	}
+
+	result.Logger.Debug("filtered record")
+	result.Logger.Info("original configuration")
+
+	if err := result.Cleanup(); err != nil {
+		t.Fatal(err)
+	}
+
+	if acquired != wantAcquired {
+		t.Error("caller mutation changed acquired backend configuration")
+	}
+
+	fileData, writes, closes := backend.snapshot()
+
+	if writes != 1 || closes != 1 {
+		t.Errorf("file writes=%d, closes=%d; want 1, 1",
+			writes, closes)
+	}
+
+	outputs := []struct {
+		name       string
+		data       string
+		wantSource bool
+	}{
+		{"console", writer.String(), true},
+		{"file", fileData, false},
+	}
+
+	for _, output := range outputs {
+		t.Run(output.name, func(t *testing.T) {
+			var record map[string]any
+
+			if err := json.Unmarshal([]byte(output.data), &record); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := record["msg"]; got != "original configuration" {
+				t.Errorf("unexpected message: %v", got)
+			}
+
+			if got := record["service"]; got != "original-service" {
+				t.Errorf("caller mutation changed default attributes: %v", got)
+			}
+
+			if _, exists := record["source"]; exists != output.wantSource {
+				t.Error("caller mutation changed source configuration")
+			}
+
+			assertBuildInfo(t, record, wantInfo)
+		})
 	}
 }
 

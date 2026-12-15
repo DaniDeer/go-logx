@@ -16,9 +16,8 @@ func main() {
 }
 
 func execute() (status int) {
-	logger, cleanup, err := logx.New(logx.Config{
-		Console:     true,
-		ConsoleJSON: true,
+	result, err := logx.New(logx.Config{
+		Console: &logx.ConsoleConfig{JSON: true},
 		DefaultAttrs: []slog.Attr{
 			slog.String("service", "order-api"),
 		},
@@ -28,8 +27,10 @@ func execute() (status int) {
 		return 1
 	}
 
+	logger := result.Logger
+
 	defer func() {
-		if err := cleanup(); err != nil {
+		if err := result.Cleanup(); err != nil {
 			fmt.Fprintf(os.Stderr, "clean up logger: %v\n", err)
 			status = 1
 		}
