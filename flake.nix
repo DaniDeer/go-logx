@@ -29,6 +29,17 @@
           inherit system;
         };
 
+      mkDocs =
+        system:
+        let
+          pkgs = mkPkgs system;
+          goPkgs = import nixpkgs-go { inherit system; };
+        in
+        {
+          zensical = goPkgs.callPackage ./nix/zensical.nix { };
+          mermaid-runtime = pkgs.callPackage ./nix/mermaid-runtime.nix { };
+        };
+
       toolchainPackages =
         pkgs:
         let
@@ -78,6 +89,7 @@
             paths = toolchainPackages pkgs;
             pathsToLink = [ "/bin" ];
           };
+          inherit (mkDocs system) zensical mermaid-runtime;
         }
       );
 
@@ -99,6 +111,13 @@
               echo "Go: $(go version)"
               echo "Nix: $(nix --version)"
             '';
+          };
+
+          docs = pkgs.mkShell {
+            packages = toolchainPackages pkgs ++ [ (mkDocs system).zensical ];
+            env = {
+              GOTOOLCHAIN = "local";
+            };
           };
         }
       );

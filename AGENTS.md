@@ -77,20 +77,25 @@ infrastructure.
 - Validate external library compatibility in isolated test modules
   without adding their dependencies to the main module.
 - Do not weaken tests to make failing implementations pass.
-- Use [QUALITY.md](QUALITY.md) as the reference for known findings,
+- Use [docs/quality.md](docs/quality.md) as the reference for known findings,
   coverage targets, and release acceptance criteria.
 - Update the quality baseline when findings are resolved or new
   material risks are identified.
 
 ## Documentation
 
-- Keep documentation README-first and example-driven.
+- Keep user documentation in the Zensical site under `docs/`, with
+  `docs/architecture.md` and `docs/quality.md` as authoritative contracts.
+  The root README remains the concise repository entry point; GoDoc remains
+  authoritative for exported APIs.
 - Use GoDoc as the authoritative public API reference.
 - Document public contracts, defaults, errors, and lifecycle behavior.
 - Keep examples executable and aligned with the public API.
 - Avoid duplicating API documentation across multiple files.
-- Introduce additional documentation infrastructure only when justified.
-- Validate documentation with `scripts/verify-documentation.sh`.
+- Keep diagrams as Mermaid source in Markdown and use the pinned local runtime;
+  do not introduce a runtime CDN dependency.
+- Validate documentation with `scripts/verify-documentation.sh`, including
+  strict site generation and runtime staging cleanup.
 
 ## Validation
 
@@ -117,7 +122,7 @@ Use focused quality gates during implementation:
 | `scripts/verify-code.sh` | Module integrity, build, vet, and lint |
 | `scripts/verify-tests.sh` | Regression, race detection, and coverage |
 | `scripts/verify-security.sh` | Go vulnerability analysis |
-| `scripts/verify-documentation.sh` | Markdown, local links, and anchors |
+| `scripts/verify-documentation.sh` | Markdown, local links, strict site build, Mermaid runtime, and generated-site links |
 | `scripts/verify-infrastructure.sh` | Nix, shell, Python tooling, and CI workflows |
 | `scripts/verify-all.sh` | Complete quality gate orchestration |
 | `scripts/verify-native.sh` | Native platform build, vet, and race tests |
@@ -139,6 +144,19 @@ Use focused quality gates during implementation:
 - Use least-privilege workflow permissions and explicit job timeouts.
 - Keep native CI toolchain versions aligned with the canonical Nix toolchain.
 - Do not silently disable race detection on supported CI platforms.
+- CodeRabbit reviews are advisory. Resolve actionable correctness findings
+  against the repository contracts; do not enable automatic approval or code
+  changes. Canonical verification remains the merge evidence.
+- The Linux AMD64 Nix cache is a build input only: only trusted `main` runs
+  populate it, pull requests may restore it read-only, and all gates run on
+  every hit and miss. Treat `path:` source snapshots as potentially containing
+  ignored or generated workspace files; do not place secrets in the checkout.
+  See [`.github/CI-CACHE.md`](.github/CI-CACHE.md) for keys, trust, and
+  qualification boundaries.
+- Documentation Pages artifacts are produced only after successful full CI on
+  `main`; deployment rechecks that its source revision is still current. A
+  manual CI dispatch on `main` may publish the site and requires publication
+  authorization.
 
 ## Repository Workflow
 
@@ -153,7 +171,7 @@ Use focused quality gates during implementation:
 ## Architecture Governance
 
 Follow the architectural principles and target contracts defined in
-[ARCHITECTURE.md](ARCHITECTURE.md).
+[docs/architecture.md](docs/architecture.md).
 
 Assess compatibility and update the architecture documentation when
 changing established design decisions.

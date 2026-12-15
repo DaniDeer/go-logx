@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: chill
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Follow AGENTS.md and the authoritative contracts in ARCHITECTURE.md
+        and QUALITY.md (the compatibility pointers to docs/architecture.md
+        and docs/quality.md), plus GoDoc. Prioritize actionable
+        issues in native log/slog compatibility, handler and derived-logger
+        behavior, structured error composition and bounded traversal,
+        attribute ownership and precedence, resource ownership, borrowed
+        console output, file backend isolation, lifecycle and cleanup, bounded
+        failure diagnostics, concurrency and race safety, security and privacy,
+        standard Go error inspection, public API compatibility, and
+        documentation consistency. Treat telemetry as consumer-owned. Avoid
+        speculative redesign and findings already covered by deterministic
+        canonical verification.
+  auto_approvals:
+    enabled: false
+  finishing_touches:
+    docstrings: { enabled: false }
+    unit_tests: { enabled: false }
+    simplify: { enabled: false }
+    autofix: { enabled: false }
+    fix_ci: { enabled: false }
+    resolve_merge_conflict: { enabled: false }
+  tools:
+    actionlint: { enabled: false }
+    golangci-lint: { enabled: false }
+    markdownlint: { enabled: false }
+    shellcheck: { enabled: false }

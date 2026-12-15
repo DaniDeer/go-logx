@@ -1,0 +1,63 @@
+[project]
+site_name = "go-logx"
+site_description = "Structured logging, context propagation, and bounded structured error diagnostics for Go."
+site_url = "https://danideer.github.io/go-logx/"
+repo_url = "https://github.com/DaniDeer/go-logx"
+repo_name = "DaniDeer/go-logx"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = "getting-started.md" },
+  { "Structured logging" = "structured-logging.md" },
+  { "Attributes" = "attributes.md" },
+  { "Structured errors" = "structured-errors.md" },
+  { "Sinks and lifecycle" = "sinks-lifecycle.md" },
+  { "Architecture" = "architecture.md" },
+  { "Quality and qualification" = "quality.md" },
+  { "External integrations" = "integrations.md" },
+  { "Performance" = "performance.md" },
+  { "Roadmap" = "roadmap.md" },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "navigation.top",
+  "navigation.footer",
+  "content.code.copy",
+  "content.action.edit",
+  "search.highlight",
+]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+toc.permalink = true
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

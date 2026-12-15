@@ -13,14 +13,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Main push runs are isolated by commit so an older rerun cannot cancel a
+  # newer run. Dispatch runs do not cancel active work.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || 'shared' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   quality:
     name: Canonical Quality Gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -34,6 +36,18 @@ jobs:
           enable_kvm: false
           extra_nix_config: |
             experimental-features = nix-command flakes
+
+      - name: Identify installed Nix version
+        id: nix-version
+        run: echo "version=$(nix --version | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore/save canonical Nix store
+        id: nix-store-cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        continue-on-error: true
+        with:
+          primary-key: nix-devshell-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-${{ steps.nix-version.outputs.version }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**/*.nix') }}
+          save: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
 
       - name: Run canonical quality gate
         run: |
@@ -54,10 +68,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload documentation site
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+          retention-days: 1
+
   native:
     name: Native (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     strategy:
       fail-fast: false
@@ -105,7 +126,6 @@ jobs:
           go-version: "1.26.12"
           check-latest: false
           cache: false
-          architecture: ${{ matrix.goarch }}
 
       - name: Run native verification with Nix
         if: matrix.goos == 'linux'
@@ -132,5 +152,75 @@ jobs:
           test "$(go env GOVERSION)" = "go1.26.12"
           test "$(go env GOOS)" = "$EXPECTED_GOOS"
           test "$(go env GOARCH)" = "$EXPECTED_GOARCH"
-
           bash scripts/verify-native.sh
+
+  minimum-go:
+    name: Go 1.26.2 Compatibility (Linux AMD64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up minimum Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.2"
+          check-latest: false
+          cache: false
+          architecture: x64
+
+      - name: Run minimum-toolchain verification
+        run: |
+          test "$(go env GOVERSION)" = "go1.26.2"
+          test "$(go env GOOS)/$(go env GOARCH)" = "linux/amd64"
+          ./scripts/verify-native.sh
+
+  deploy-docs:
+    name: Deploy GitHub Pages
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    concurrency:
+      group: pages-${{ github.ref }}
+      queue: max
+      cancel-in-progress: false
+    needs:
+      - quality
+      - native
+      - minimum-go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check that this artifact is still current
+        id: current-main
+        shell: bash
+        run: |
+          if [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Pages deployment for a superseded main revision."
+          fi
+
+      - name: Deploy validated documentation artifact
+        if: steps.current-main.outputs.current == 'true'
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
