@@ -1461,3 +1461,75 @@ performance qualification.
 
 This checkpoint does not establish release readiness or authorize
 publication.
+
+### GLX-06.7 - Functional Integration Qualification
+
+The functional integration suite qualifies go-logx against the
+published go-filesink v0.3.0 backend through the public logger API.
+
+#### Established Validation Evidence
+
+| Qualification | Result |
+| ------------- | ------ |
+| Real-backend FileControl and lifecycle | Passed, 100 race-enabled repetitions |
+| Direct and buffered record integrity | Passed, 20 race-enabled repetitions |
+| Rotation integrity | 42,000 records verified across initial and repeated tests |
+| Compression and decompressed record integrity | Passed |
+| Count, age, and byte retention | Passed |
+| Manual and scheduled maintenance | Passed |
+| Maintenance suite | Passed, 20 race-enabled repetitions |
+| Concurrent logging, controls, and diagnostics | Passed, 100 race-enabled repetitions |
+| Timed buffered delivery | Passed |
+| Concurrent cleanup and control operations | Passed |
+| Active logging during cleanup | Passed, 100 race-enabled repetitions |
+| Final delivery failure aggregation | Passed with a deterministic test backend |
+| Consolidated integration suite | Passed |
+| Root-module race regression | Passed, three repetitions |
+| Formatting and code quality gates | Passed |
+
+#### Concurrency and Record Integrity
+
+The repeated concurrent record integrity test verified 51,200
+records, 12,800 diagnostic snapshots, and 6,400 file control
+invocations.
+
+The active-logging-during-cleanup stress test exercised 102,400
+regular delivery attempts across 100 repetitions.
+
+Successfully accepted records were fully delivered. Rejected
+records remained distinguishable from accepted records, and
+post-cleanup observations did not change completed cleanup results.
+
+These results establish evidence for the observed executions,
+not every possible scheduler interleaving.
+
+#### Diagnostic Qualification Boundaries
+
+The deterministic final delivery failure test verifies diagnostic
+capture after backend closure, preservation of error causes through
+errors.Is and errors.As, overlapping failure observations, and
+stable cleanup results.
+
+Actual maintenance and buffered delivery filesystem failures have
+not been reproduced at the consumer integration boundary.
+
+These failure paths retain their standalone go-filesink
+qualification evidence. Consumer-side diagnostic translation and
+aggregation are qualified using deterministic test backends.
+
+No additional production fault-injection interfaces or duplicated
+backend mechanisms have been introduced.
+
+Real-backend failure qualification remains a documented limitation
+for the final acceptance review.
+
+#### Responsibility and Scope
+
+The functional qualification adds five test files without changing
+production code, dependencies, or the accepted default file policy.
+
+Timed delivery and maintenance tests use bounded observation
+windows. They do not establish scheduling or latency guarantees.
+
+Performance, resource efficiency, canonical security validation,
+native platform qualification, and final acceptance remain pending.
