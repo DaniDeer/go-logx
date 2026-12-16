@@ -1382,8 +1382,9 @@ No automatic error printing, retry loop, additional delivery worker,
 maintenance scheduler, network listener, or telemetry exporter
 is introduced by go-logx.
 
-The accepted target contracts require integrated qualification
-with go-filesink before GLX-06 can be closed.
+The implemented contracts have been qualified with go-filesink
+v0.3.0. The integrated acceptance assessment and its remaining
+publication requirements are recorded in [quality](quality.md).
 
 ## Open Design Decisions
 
@@ -1391,7 +1392,11 @@ The GLX-06 target architecture, public configuration, delivery policy,
 maintenance policy, diagnostics, resource ownership, and backend migration
 contracts have been accepted.
 
-Implementation and integrated qualification remain outstanding.
+Implementation and technical integrated qualification are complete.
+
+The final pull request review, final revision verification,
+merge authorization, and release authorization remain separate
+requirements.
 
 The following architectural decisions remain open:
 
@@ -1406,7 +1411,9 @@ must receive explicit architectural review.
 Missing file sink capabilities must be addressed through separately
 approved consumer-driven go-filesink maintenance.
 
-Do not treat accepted target contracts as implemented API guarantees.
+Distinguish implemented and qualified API contracts from future
+architectural decisions. Acceptance of a future design does not
+establish an implemented API guarantee.
 
 ## Documentation Responsibilities
 
