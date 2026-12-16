@@ -3,14 +3,22 @@ package logx_test
 import (
 	"bufio"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
 
+// deliveryBenchmarkMaxIterations preserves a rotation-free workload
+// for both the legacy and current default rotation thresholds.
+const deliveryBenchmarkMaxIterations = 10000
+
 func BenchmarkFileDelivery(b *testing.B) {
+	validateDeliveryBenchmarkWorkload(b)
+
 	for _, size := range []int{128, 1024, 4096} {
 		b.Run(fmt.Sprintf("Payload%d", size), func(b *testing.B) {
 			b.StopTimer()
@@ -49,6 +57,34 @@ func BenchmarkFileDelivery(b *testing.B) {
 
 			verifyDeliveryBenchmark(b, dir, payload)
 		})
+	}
+}
+
+// validateDeliveryBenchmarkWorkload rejects unsupported workloads
+// before measurement. Fixed iterations also preserve equivalent record
+// counts across backends with different delivery performance.
+func validateDeliveryBenchmarkWorkload(b *testing.B) {
+	b.Helper()
+
+	setting := flag.Lookup("test.benchtime")
+	if setting == nil {
+		b.Fatal("file delivery benchmark requires an explicit fixed benchtime")
+	}
+
+	iterations, fixed := strings.CutSuffix(setting.Value.String(), "x")
+	if !fixed {
+		b.Fatalf(
+			"file delivery benchmark requires -benchtime=Nx with N between 1 and %d",
+			deliveryBenchmarkMaxIterations,
+		)
+	}
+
+	count, err := strconv.Atoi(iterations)
+	if err != nil || count < 1 || count > deliveryBenchmarkMaxIterations {
+		b.Fatalf(
+			"file delivery benchmark requires -benchtime=Nx with N between 1 and %d",
+			deliveryBenchmarkMaxIterations,
+		)
 	}
 }
 

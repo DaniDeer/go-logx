@@ -2851,3 +2851,371 @@ does not satisfy the review requirement.
 
 This record does not authorize merge, tagging, release,
 or publication of a new library version.
+
+### GLX-06 - Pull Request Review Remediation
+
+#### Initial review identity and scope
+
+The initial complete CodeRabbit review was performed on
+2026-12-16 after pull request #4 transitioned from draft to
+ready for review.
+
+The review covered the full GLX-06 integration range:
+
+| Reference | Revision |
+| --- | --- |
+| Base | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Reviewed head | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| Qualified synthetic merge | `79156f3b89d2e23ac2a89eb2d29ff7a33678245c` |
+| Qualified tree | `3794a71c29d69bf0f40d4a8870ca0357a876072c` |
+
+Review evidence:
+
+- [Pull request #4](https://github.com/DaniDeer/go-logx/pull/4)
+- [Initial complete CodeRabbit review](https://github.com/DaniDeer/go-logx/pull/4#pullrequestreview-6369766632)
+- [Initial review walkthrough and risk assessment](https://github.com/DaniDeer/go-logx/pull/4#issuecomment-7766912797)
+- [Final pre-remediation hosted qualification](https://github.com/DaniDeer/go-logx/actions/runs/49778122723)
+
+CodeRabbit selected 59 files for processing. Two dependency
+checksum files were excluded by path filters, and four files
+had no reviewable changes.
+
+The review reported six minor inline findings and one minor
+outside-diff finding. No major or critical findings were
+reported.
+
+The reported merge risk was low for the assessed changes.
+The security architecture risk was also rated low, with
+explicitly partial coverage.
+
+These automated risk assessments supplement but do not
+replace the architecture, security, lifecycle, and owner
+acceptance requirements.
+
+The GitHub review state was COMMENTED, not an approval.
+
+The initial description warning was superseded by a passing
+description check after the pull request description was
+completed.
+
+#### Findings disposition
+
+All seven findings were independently checked against the
+reviewed source and accepted for controlled remediation.
+
+| ID | Finding | Correction |
+| --- | --- | --- |
+| CR-01 | Managed direct benchmark configuration | Clear delivery delay when buffer capacity is zero |
+| CR-02 | Active-file-only benchmark verification | Require a bounded, fixed, rotation-free workload |
+| CR-03 | Scheduling-sensitive timer assertion | Remove the assumption that the first read precedes timer delivery |
+| CR-04 | Incomplete benchmark configuration provenance | Record buffer and managed settings without factory overrides |
+| CR-05 | Stale qualification status | Align current documentation with completed technical qualification |
+| CR-06 | Incompatible unversioned installation command | Pin the qualified development revision explicitly |
+| CR-07 | Stale external integrations page | Document the implemented and qualified file backend adapter |
+
+Review remediation is restricted to benchmark infrastructure,
+test code, and documentation.
+
+No production Go implementation, public API, dependency
+version, or default file policy is changed.
+
+The accepted 32 KiB default buffer capacity and all other
+default policies remain unchanged.
+
+#### Benchmark remediation qualification
+
+The corrected benchmark factory supports direct delivery
+with managed maintenance enabled.
+
+A zero buffer capacity explicitly disables the delivery
+delay without disabling managed maintenance.
+
+The managed direct benchmark smoke test passed for all three
+payload sizes with 100 iterations per scenario.
+
+The shared file delivery benchmark now requires fixed
+iteration counts from 1 through 10000.
+
+This deliberately bounded workload preserves the
+rotation-free active-file verification contract across
+the historical Lumberjack and current go-filesink factories.
+
+The maximum supported workload passed for all three payload
+sizes with 10000 iterations per scenario using the managed
+32 KiB buffer configuration.
+
+All 30000 measured record deliveries passed the existing
+record count, message, payload, and cleanup verification.
+
+The following unsupported benchmark workloads were rejected
+with the intended workload validation error:
+
+- `-benchtime=30000x`.
+- `-benchtime=500ms`.
+
+The workload restriction does not replace the independently
+qualified rotation and archive integrity integration tests.
+
+The revised comparison script records the requested buffer
+capacities and managed settings independently of optional
+factory overrides.
+
+An end-to-end comparison without factory overrides passed
+using the following configuration:
+
+| Parameter | Value |
+| --- | --- |
+| Before revision | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| After revision | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| Before buffer | 8192 |
+| After buffer | 32768 |
+| Before managed | 0 |
+| After managed | 1 |
+| Iterations | 100 |
+| Rounds | 2 |
+| CPU | 1 |
+| Successful measurements | 12 |
+
+All four configuration values were present in the generated
+environment metadata.
+
+The shared corrected benchmark workload fixture had SHA256:
+
+`84d5246fa05451c5f39cd5c4b2a0421b7b15ad5a9380cf83ff935cf36b3510d7`
+
+The local generated evidence directory was:
+
+`dist/benchmark/compare.OIYbBQ5i`
+
+A separate legacy compatibility comparison passed using the
+historical Lumberjack base, the qualified go-filesink head,
+and revision-specific factory fixtures.
+
+That comparison used 100 iterations, two rounds, and one CPU.
+All twelve measurements completed successfully, including
+the corrected managed direct factory configuration.
+
+Its local generated evidence directory was:
+
+`dist/benchmark/compare.7incsRAl`
+
+These comparisons used the corrected working-tree benchmark
+fixture and comparison infrastructure.
+
+Their recorded production revisions identify the isolated
+worktree bases, not committed versions of the remediation
+fixtures.
+
+The measurements are infrastructure smoke evidence only.
+They do not replace the accepted historical performance
+baselines or establish new performance conclusions.
+
+Generated benchmark artifacts remain local.
+
+#### Production timer remediation qualification
+
+The timer qualification test no longer assumes that its
+first observation occurs before the scheduled delivery.
+
+The configured delivery and maintenance policies, complete
+record verification, compression checks, diagnostic checks,
+and cleanup assertions remain unchanged.
+
+An initial focused execution used a global test timeout of
+90 seconds.
+
+With two simultaneous subtests, the four one-minute
+maintenance scenarios executed in two groups.
+
+All four scenarios observed timed delivery. The global
+timeout interrupted the second maintenance group before
+its first maintenance interval elapsed.
+
+This execution did not complete qualification.
+
+The timeout was corrected without changing the test's
+internal observation windows or production policies.
+
+The successful focused requalification used:
+
+\`\`\`bash
+LOGX_QUALIFY_PRODUCTION_TIMERS=1 \
+    go test -mod=readonly \
+    -race \
+    -run '^TestFileManagedPolicyQualification$' \
+    -count=1 \
+    -parallel=2 \
+    -timeout=3m \
+    -v ./logx
+\`\`\`
+
+All four scenarios passed.
+
+| Scenario | Observed delivery | Observed compression |
+| --- | --- | --- |
+| Default | 1.001878 s | 60.032072 s |
+| Buffer8KiB | 1.014997 s | 60.039896 s |
+| Buffer32KiB | 1.002151 s | 60.030228 s |
+| Buffer64KiB | 1.014697 s | 60.043699 s |
+
+Total package test duration was 121.133 seconds.
+
+No data races were reported.
+
+The default scenario continued to use the actual nil-policy
+factory path.
+
+These measurements establish successful observation within
+the qualification scope, not hard scheduling deadlines or
+real-time delivery guarantees.
+
+The earlier GLX-06.7 production timer qualification remains
+valid historical evidence.
+
+#### Documentation remediation
+
+The current README, getting-started guide, and architecture
+documentation now consistently describe completed technical
+integrated qualification while retaining the separate
+review, merge, and release authorization gates.
+
+Historical qualification records remain unchanged.
+
+The external integrations page identifies go-filesink v0.3.0
+as a production dependency of the root module and distinguishes
+the internal backend adapter from isolated external
+error-package integration modules.
+
+The development installation instructions explicitly pin:
+
+\`\`\`bash
+go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
+\`\`\`
+
+This revision remains the documented development installation
+reference until release preparation establishes an appropriate
+published version.
+
+#### External consumer qualification
+
+The documented development revision was installed in an
+isolated temporary Go module on 2026-12-16 using Go 1.26.12
+on Linux AMD64.
+
+The consumer disabled workspace resolution with
+\`GOWORK=off\` and used the local Go toolchain.
+
+No local module replacement was required.
+
+The resolved module identities were:
+
+| Module | Version |
+| --- | --- |
+| go-logx | \`v0.0.0-20261216104245-b4d96cf3fc64\` |
+| go-filesink | \`v0.3.0\` |
+
+The resolved go-logx module declared Go 1.26.2 as its
+minimum Go version.
+
+The module integrity values were:
+
+- Module sum: \`h1:B1ESAWKtxBJxfPGdVHQAOvibglVnKZoC6rAPI63YsnA=\`.
+- GoMod sum: \`h1:rWrK39zK2QGQknhz8yv4ig7QGL12v+3HQMgHls0QsMc=\`.
+
+Module resolution, dependency tidying, module verification,
+and external compilation with \`-mod=readonly\` passed.
+
+The independent consumer successfully initialized the
+public \`New(Config) (*Result, error)\` factory using the
+default file policy.
+
+It emitted a structured record through the standard logger,
+completed cleanup twice without error, and verified the
+complete JSON record persisted in the active file.
+
+This qualification establishes compatibility of the
+documented development installation and basic consumer
+execution. It does not replace the complete integration
+qualification.
+
+#### Canonical remediation qualification
+
+The complete local remediation scope passed canonical
+verification on 2026-12-16.
+
+The verification used the repository's Nix development
+environment with Go 1.26.12 on Linux AMD64 and Nix 2.36.0.
+
+The canonical command was:
+
+```bash
+nix develop --no-update-lock-file --command ./scripts/verify-all.sh
+```
+
+All six quality gates passed.
+
+| Quality gate | Result | Duration |
+| --- | --- | --- |
+| Infrastructure | Passed | 21 s |
+| Formatting | Passed | 1 s |
+| Code | Passed | 25 s |
+| Tests | Passed | 28 s |
+| Security | Passed | 14 s |
+| Documentation | Passed | 52 s |
+
+Total canonical verification duration was 141 seconds.
+
+The verification included:
+
+- Nix flake and GitHub Actions validation.
+- Bash syntax, ShellCheck, and shell formatting checks.
+- All seven Python benchmark tooling tests.
+- Go formatting, imports, dependency integrity, and build validation.
+- Native and Windows-targeted static analysis.
+- Extended linting with zero reported issues.
+- Race-enabled regression and external module verification.
+- Aggregate statement coverage of 97.2 percent.
+- Native and Windows-targeted vulnerability analysis.
+- Markdown linting of 20 files with zero errors.
+- Strict Zensical documentation build.
+- Local and generated-site link verification.
+- Bundled Mermaid runtime and notice verification.
+
+No vulnerabilities were reported by the configured Go
+vulnerability checks.
+
+The aggregate statement coverage remained unchanged from
+the preceding qualified integration revision.
+
+The canonical verification supplemented the previously
+completed focused benchmark, production timer, and
+external consumer remediation checks.
+
+The pre-commit verification covered the remediation
+working tree, not a subsequently published commit.
+
+The final revision still requires hosted qualification
+and CodeRabbit follow-up review.
+
+#### Review remediation acceptance status
+
+All seven initial CodeRabbit findings have been corrected
+and individually validated.
+
+The accepted architecture contracts, performance disposition,
+real-backend failure qualification limitations, and production
+default policies remain unchanged.
+
+The remaining review and publication requirements are:
+
+- Controlled local commit and publication of the correction.
+- Hosted qualification of the resulting final revision.
+- CodeRabbit follow-up review and findings disposition.
+- Repository rule and final revision verification.
+- Explicit owner merge authorization.
+
+Merged-main qualification and release preparation remain
+separate subsequent activities.
+
+Technical remediation acceptance does not constitute
+authorization to merge, tag, or publish a release.

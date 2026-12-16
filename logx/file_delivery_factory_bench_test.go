@@ -43,6 +43,9 @@ func openDeliveryBenchmark(
 	}
 
 	policy.Buffer.MaxBytes = capacity
+	if capacity == 0 {
+		policy.Buffer.MaxDelay = 0
+	}
 
 	result, err := logx.New(logx.Config{
 		File: &logx.FileConfig{

@@ -2,11 +2,15 @@
 
 ## Install
 
-This guide describes the GLX-06 development API. Integrated
-qualification and publication are not yet complete.
+This guide describes the GLX-06 development API.
+Technical integrated qualification is complete.
+Final review, merge, and release authorization remain separate gates.
+
+Until the new API is available in a published release, install the
+qualified development revision explicitly:
 
 ```sh
-go get github.com/DaniDeer/go-logx
+go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
 ```
 
 The module minimum is Go 1.26.2. The canonical development toolchain is Go 1.26.12.

@@ -73,6 +73,21 @@ record production, and final cleanup.
 The workload uses payload sizes of 128, 1,024, and 4,096 bytes.
 Payload size is not the complete encoded JSON record size.
 
+The file delivery benchmark is intentionally rotation-free.
+It requires a fixed iteration count using `-benchtime=Nx`,
+where N is between 1 and 10000.
+
+Time-based automatic calibration and larger iteration counts
+are rejected before measurement.
+
+This workload restriction preserves the active-file verification
+contract across the legacy Lumberjack and current go-filesink
+implementations without changing either backend's production
+rotation or retention policy.
+
+Rotation and archive integrity are qualified separately through
+functional integration tests.
+
 Completed-delivery measurements include final cleanup costs.
 Output validation is performed outside the timed measurement and
 checks the expected record count, message, and payload.
@@ -92,6 +107,10 @@ The factory accepts the following environment variables:
 
 Managed mode selects `DefaultFilePolicy` and explicitly overrides
 its buffer capacity with the selected benchmark value.
+
+A zero buffer capacity also disables the delivery delay.
+Managed maintenance remains enabled when selected independently
+of buffered delivery.
 
 For example, measure completed delivery using the managed policy
 with a 32 KiB buffer:
@@ -120,6 +139,11 @@ revision-specific factory fixtures:
 
 All three factory variables must be supplied together when
 revision-specific factories are required.
+
+For file delivery comparisons, explicitly set `BENCH_TIME`
+to a supported fixed iteration count, such as `10000x`.
+The generic time-based default is not supported by this
+particular benchmark.
 
 The shared workload fixture remains identical in both worktrees.
 The factory fixtures may differ to accommodate incompatible public
@@ -152,8 +176,9 @@ The script retains the workload and factory fixtures, their hashes,
 measurement parameters, environment metadata, raw samples, and
 summary results in the generated comparison directory.
 
-Buffer and managed parameters describe the selected factory
-configuration. A legacy factory may not support these policies.
+Buffer and managed parameters describe the requested factory
+configuration and are recorded even without factory overrides.
+A legacy factory may not support these policies.
 
 Run comparisons on equivalent storage and runtime environments.
 Use the same toolchain, filesystem, CPU settings, workload, and

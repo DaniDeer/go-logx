@@ -77,7 +77,7 @@ The dependency direction is:
 - Third-party file backend imports are confined to the backend adapter.
 - The GLX-06 implementation uses [go-filesink](https://github.com/DaniDeer/go-filesink) as its exclusive file sink backend.
 - File sink behavior and internal resource management remain exclusively owned by go-filesink.
-- The transitional Lumberjack adapter has been replaced. Integrated acceptance remains pending.
+- The transitional Lumberjack adapter has been replaced. Technical integrated acceptance is complete; final review, merge, and release authorization remain separate gates.
 
 Preserve the independence of errx and logx. Applications must be
 able to use structured errors without adopting the logger factory.
@@ -698,9 +698,13 @@ The buffer delay is a delivery scheduling objective, not a guaranteed deadline.
 
 go-logx defines the consumer-facing policy and translates it into backend configuration. go-filesink exclusively implements and enforces the file sink policy.
 
-The default policy remains subject to integrated performance qualification. Changes to accepted defaults require an explicit architectural decision.
+The default policy has completed integrated performance qualification,
+including the owner-approved 32 KiB buffer capacity.
+Changes to accepted defaults require an explicit architectural decision.
 
-The replacement backend and public API are implemented. Their complete integrated qualification remains pending.
+The replacement backend and public API are implemented and have
+completed technical integrated qualification.
+Final review, merge, and release authorization remain separate gates.
 
 ### Handler Composition
 
@@ -954,9 +958,9 @@ Borrowed console output remains independent of file sink ownership.
 
 ### Backend Migration
 
-The transitional Lumberjack adapter has been removed from the
-implementation. Dependency cleanup and final integrated acceptance
-remain pending.
+The transitional Lumberjack adapter and dependency have been
+removed from the implementation.
+Technical integrated acceptance is complete.
 
 No legacy archive migration or Lumberjack compatibility backend
 is required for the proof-of-concept transition.
@@ -964,9 +968,10 @@ is required for the proof-of-concept transition.
 Existing active-file bytes must be preserved through the replacement
 backend's acquisition contract.
 
-Actual eager acquisition, delivery, rotation, retention, compression,
-maintenance, concurrent cleanup, and native platform acceptance
-remain subject to integrated GLX-06 qualification.
+Eager acquisition, delivery, rotation, retention, compression,
+maintenance, concurrent cleanup, and native platform behavior have
+completed integrated GLX-06 qualification within the documented
+acceptance scope and limitations.
 
 Missing backend capabilities must be addressed through separately
 approved consumer-driven go-filesink maintenance rather than

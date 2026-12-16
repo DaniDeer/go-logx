@@ -133,12 +133,13 @@ printf '\n=== Record measurement environment ===\n'
 
     sha256sum "$repo/$source"
 
+    printf 'Before buffer: %s\n' "$buffer_before"
+    printf 'After buffer: %s\n' "$buffer_after"
+    printf 'Before managed: %s\n' "$managed_before"
+    printf 'After managed: %s\n' "$managed_after"
+
     if [ -n "$factory_target" ]; then
         printf 'Factory target: %s\n' "$factory_target"
-        printf 'Before buffer: %s\n' "$buffer_before"
-        printf 'After buffer: %s\n' "$buffer_after"
-        printf 'Before managed: %s\n' "$managed_before"
-        printf 'After managed: %s\n' "$managed_after"
 
         sha256sum "$repo/$factory_before" "$repo/$factory_after"
     fi
