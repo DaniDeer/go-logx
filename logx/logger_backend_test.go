@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"sync"
 	"testing"
@@ -15,12 +16,15 @@ import (
 // fakeFileBackend provides instance-local fault injection without
 // depending on a filesystem or a concrete third-party backend.
 type fakeFileBackend struct {
+	inertFileOperations
+
 	mu sync.Mutex
 
 	data       bytes.Buffer
 	writeCalls int
 	closeCalls int
 
+	closed   bool
 	writeErr error
 	closeErr error
 }
@@ -30,6 +34,10 @@ var _ filesink.Backend = (*fakeFileBackend)(nil)
 func (f *fakeFileBackend) Write(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
 
 	f.writeCalls++
 
@@ -45,6 +53,7 @@ func (f *fakeFileBackend) Close() error {
 	defer f.mu.Unlock()
 
 	f.closeCalls++
+	f.closed = true
 
 	return f.closeErr
 }
@@ -66,11 +75,14 @@ func TestLoggerBackend_ConfigurationMapping(t *testing.T) {
 	var acquired filesink.Config
 	calls := 0
 
-	logger, cleanup, err := newLogger(
+	result, err := newLogger(
 		Config{
-			File:      "service.log",
-			FileLevel: slog.LevelInfo,
+			File: &FileConfig{
+				Filename: "service.log",
+				Level:    slog.LevelInfo,
+			},
 		},
+		io.Discard,
 		func(config filesink.Config) (filesink.Backend, error) {
 			calls++
 			acquired = config
@@ -82,11 +94,15 @@ func TestLoggerBackend_ConfigurationMapping(t *testing.T) {
 	}
 
 	want := filesink.Config{
-		Filename:   "service.log",
-		MaxBytes:   100 * 1024 * 1024,
-		MaxBackups: 5,
-		MaxAge:     30 * 24 * time.Hour,
-		Compress:   true,
+		Filename:            "service.log",
+		MaxBytes:            100 * 1024 * 1024,
+		MaxBackups:          5,
+		MaxAge:              30 * 24 * time.Hour,
+		MaxTotalBytes:       0,
+		Compress:            true,
+		MaintenanceInterval: time.Minute,
+		BufferMaxBytes:      32 * 1024,
+		BufferMaxDelay:      time.Second,
 	}
 
 	if calls != 1 || acquired != want {
@@ -94,10 +110,10 @@ func TestLoggerBackend_ConfigurationMapping(t *testing.T) {
 			calls, acquired, want)
 	}
 
-	logger.Debug("filtered record")
-	logger.Info("accepted record")
+	result.Logger.Debug("filtered record")
+	result.Logger.Info("accepted record")
 
-	if err := cleanup(); err != nil {
+	if err := result.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,11 +137,14 @@ func TestLoggerBackend_AcquisitionFailure(t *testing.T) {
 	fault := errors.New("backend acquisition failed")
 	calls := 0
 
-	logger, cleanup, err := newLogger(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			File:    "service.log",
+			Console: &ConsoleConfig{},
+			File: &FileConfig{
+				Filename: "service.log",
+			},
 		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			calls++
 			return nil, fault
@@ -136,8 +155,8 @@ func TestLoggerBackend_AcquisitionFailure(t *testing.T) {
 		t.Errorf("initialization error = %v; want %v", err, fault)
 	}
 
-	if logger != nil || cleanup != nil {
-		t.Error("partially initialized logger returned")
+	if result != nil {
+		t.Error("partially initialized result returned")
 	}
 
 	if calls != 1 {
@@ -148,25 +167,32 @@ func TestLoggerBackend_AcquisitionFailure(t *testing.T) {
 func TestLoggerBackend_DisabledFileSink(t *testing.T) {
 	for _, config := range []Config{
 		{},
-		{Console: true},
+		{Console: &ConsoleConfig{}},
 	} {
-		logger, cleanup, err := newLogger(
+		result, err := newLogger(
 			config,
+			io.Discard,
 			func(filesink.Config) (filesink.Backend, error) {
 				t.Fatal("disabled file sink acquired a backend")
 				return nil, nil
 			},
 		)
-
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if logger == nil || cleanup == nil {
-			t.Fatal("expected valid logger and cleanup")
+		if result == nil ||
+			result.Logger == nil ||
+			result.Cleanup == nil ||
+			result.Diagnostics == nil {
+			t.Fatal("expected complete logger result")
 		}
 
-		if err := cleanup(); err != nil {
+		if result.File != nil {
+			t.Error("disabled file sink returned file control")
+		}
+
+		if err := result.Cleanup(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,13 +202,16 @@ func TestLoggerBackend_IndependentInstances(t *testing.T) {
 	first := &fakeFileBackend{}
 	second := &fakeFileBackend{}
 
-	newInstance := func(
-		backend filesink.Backend,
-	) (*slog.Logger, Cleanup) {
+	newInstance := func(backend filesink.Backend) *Result {
 		t.Helper()
 
-		logger, cleanup, err := newLogger(
-			Config{File: "test.log"},
+		result, err := newLogger(
+			Config{
+				File: &FileConfig{
+					Filename: "test.log",
+				},
+			},
+			io.Discard,
 			func(filesink.Config) (filesink.Backend, error) {
 				return backend, nil
 			},
@@ -191,21 +220,21 @@ func TestLoggerBackend_IndependentInstances(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		return logger, cleanup
+		return result
 	}
 
-	firstLogger, firstCleanup := newInstance(first)
-	secondLogger, secondCleanup := newInstance(second)
+	firstResult := newInstance(first)
+	secondResult := newInstance(second)
 
-	firstLogger.Info("first instance")
+	firstResult.Logger.Info("first instance")
 
-	if err := firstCleanup(); err != nil {
+	if err := firstResult.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
 
-	secondLogger.Info("second instance")
+	secondResult.Logger.Info("second instance")
 
-	if err := secondCleanup(); err != nil {
+	if err := secondResult.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -233,8 +262,13 @@ func TestLoggerBackend_WriteFailure(t *testing.T) {
 		writeErr: io.ErrShortWrite,
 	}
 
-	logger, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -250,13 +284,14 @@ func TestLoggerBackend_WriteFailure(t *testing.T) {
 		0,
 	)
 
-	err = logger.Handler().Handle(t.Context(), record)
+	err = result.Logger.Handler().Handle(t.Context(), record)
 	if !errors.Is(err, io.ErrShortWrite) {
 		t.Errorf("handler error = %v; want io.ErrShortWrite", err)
 	}
 
-	// Runtime error persistence is a later lifecycle contract.
-	_ = cleanup()
+	if err := result.Cleanup(); !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("cleanup error = %v; want io.ErrShortWrite", err)
+	}
 
 	data, writes, closes := backend.snapshot()
 
@@ -273,8 +308,13 @@ func TestLoggerBackend_CloseFailure(t *testing.T) {
 		closeErr: fault,
 	}
 
-	_, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -283,7 +323,7 @@ func TestLoggerBackend_CloseFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := cleanup(); !errors.Is(err, fault) {
+	if err := result.Cleanup(); !errors.Is(err, fault) {
 		t.Errorf("cleanup error = %v; want %v", err, fault)
 	}
 

@@ -42,6 +42,10 @@ func TestOpen_SuccessfulAcquisition(t *testing.T) {
 		t.Errorf("acquisitions = %d; want 1", acquisitions)
 	}
 
+	if sink != backend {
+		t.Fatal("acquisition did not return the original backend")
+	}
+
 	payload := []byte("managed record")
 
 	n, err := sink.Write(payload)
@@ -50,10 +54,8 @@ func TestOpen_SuccessfulAcquisition(t *testing.T) {
 			n, err, len(payload))
 	}
 
-	for range 3 {
-		if err := sink.Close(); err != nil {
-			t.Fatal(err)
-		}
+	if err := sink.Close(); err != nil {
+		t.Fatal(err)
 	}
 
 	if got := backend.data.String(); got != string(payload) {
@@ -83,7 +85,7 @@ func TestOpen_AcquisitionFailure(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("failed acquisition returned managed sink")
+		t.Error("failed acquisition returned backend")
 	}
 
 	if acquisitions != 1 {
@@ -102,7 +104,7 @@ func TestOpen_RejectNilFactory(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("nil factory returned managed sink")
+		t.Error("nil factory returned backend")
 	}
 }
 
@@ -122,27 +124,10 @@ func TestOpen_RejectNilBackend(t *testing.T) {
 	}
 
 	if sink != nil {
-		t.Error("nil backend returned managed sink")
+		t.Error("nil backend returned backend")
 	}
 
 	if acquisitions != 1 {
 		t.Errorf("acquisitions = %d; want 1", acquisitions)
-	}
-}
-
-func TestManagedSink_ZeroValue(t *testing.T) {
-	var sink ManagedSink
-
-	n, err := sink.Write([]byte("rejected"))
-
-	if n != 0 || !errors.Is(err, fs.ErrClosed) {
-		t.Errorf("zero-value write = (%d, %v); want (0, fs.ErrClosed)",
-			n, err)
-	}
-
-	for range 3 {
-		if err := sink.Close(); err != nil {
-			t.Errorf("zero-value close = %v; want nil", err)
-		}
 	}
 }

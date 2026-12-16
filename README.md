@@ -4,8 +4,15 @@ A structured logging library for Go 1.26.2 and later built on the standard `log/
 
 ## Installation
 
+The API described here is the GLX-06 development implementation.
+Technical integrated qualification is complete.
+Final review, merge, and release authorization remain separate gates.
+
+Until the new API is available in a published release, install the
+qualified development revision explicitly:
+
 ```bash
-go get github.com/DaniDeer/go-logx
+go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
 ```
 
 ## Quick Start
@@ -14,6 +21,7 @@ go get github.com/DaniDeer/go-logx
 package main
 
 import (
+    "errors"
     "fmt"
     "log/slog"
     "os"
@@ -23,32 +31,39 @@ import (
 )
 
 func main() {
-    logger, cleanup, err := logx.New(logx.Config{
-        Level:       slog.LevelDebug,
-        AddSource:   true,
-        Console:     true,
-        ConsoleJSON: false,
-        File:        "app.log",
-        FileLevel:   slog.LevelInfo,
+    os.Exit(run())
+}
+
+func run() (status int) {
+    result, err := logx.New(logx.Config{
+        Console: &logx.ConsoleConfig{
+            Level:     slog.LevelDebug,
+            AddSource: true,
+        },
+        File: &logx.FileConfig{
+            Filename: "app.log",
+        },
     })
     if err != nil {
         fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
-        os.Exit(1)
+        return 1
     }
     defer func() {
-        if err := cleanup(); err != nil {
+        if err := result.Cleanup(); err != nil {
             fmt.Fprintf(os.Stderr, "failed to clean up logger: %v\n", err)
+            status = 1
         }
     }()
 
     err = errx.Wrap(
-        fmt.Errorf("database timeout"),
+        errors.New("database timeout"),
         "purchase failed",
         "purchase_id", "p-123",
         "user_id", "u-42",
     )
 
-    logger.Error("request failed", slog.Any("error", err))
+    result.Logger.Error("request failed", slog.Any("error", err))
+    return 0
 }
 ```
 
@@ -56,36 +71,101 @@ func main() {
 
 ### `logx` — Logger Factory
 
-`logx.New(Config)` returns a `*slog.Logger`, a `Cleanup` func, and an error. The logger fans out to all configured sinks.
+`logx.New(Config)` returns `(*logx.Result, error)`. A successful
+result contains a standard `*slog.Logger`, a `Cleanup` function,
+a read-only `Diagnostics` handle, and an optional `FileControl` handle
+in `File`. Initialization failure returns a nil result.
+
+The logger fans out to all configured outputs. Automatic file management
+requires no manual control calls.
 
 #### Config
 
 | Field | Type | Description |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Level` | `slog.Level` | Minimum log level for console output |
-| `AddSource` | `bool` | Include source file and line number |
-| `Console` | `bool` | Enable console output (writes to `os.Stderr`) |
-| `ConsoleJSON` | `bool` | Use JSON format for console (default: text) |
-| `File` | `string` | Log file path; empty disables file output |
-| `FileLevel` | `slog.Level` | Minimum log level for file output |
-| `DefaultAttrs` | `[]slog.Attr` | Attrs attached to every log line (service name, region, env, …) |
-| `Build` | `*BuildInfo` | Adds a `build.*` group to every log line; `build.go` (Go runtime version) is always included automatically |
+| ----- | ---- | ----------- |
+| `Console` | `*ConsoleConfig` | Optional console output to borrowed `os.Stderr` |
+| `File` | `*FileConfig` | Optional JSON file output |
+| `DefaultAttrs` | `[]slog.Attr` | Static attributes attached to each record |
+| `Build` | `*BuildInfo` | Optional build metadata, including the Go runtime version |
+
+Nil output configurations disable their respective outputs.
+`Config{}` creates a valid no-op logger.
+
+`ConsoleConfig` provides `Level`, `AddSource`, and `JSON`.
+Its zero value selects text output at INFO level without source metadata.
+`FileConfig` provides `Filename`, `Level`, `AddSource`, and `Policy`.
+File output is always JSON; its default level is INFO and source
+metadata is disabled unless requested. The filename is required and
+its parent directory must already exist.
+
+Relative filenames are resolved against the working directory at
+acquisition. Symbolic links in parent path components and at the active
+file are rejected. Use a resolved path within an application-controlled
+directory.
 
 `BuildInfo` fields: `Version`, `Commit`, `Date` — typically set via `-ldflags` at build time.
 
-The current Lumberjack backend provides JSON file output,
-8 KiB buffering, and automatic rotation:
+Configuration values and the default attribute slice are captured
+during initialization. Arbitrary attribute values and externally
+referenced objects are not recursively copied.
 
-- **Max size:** 100 MiB per file
-- **Max backups:** 5 compressed files
-- **Max age:** 30 days
+#### File Policy
 
-The transitional backend opens files lazily. Successful logger
-construction does not yet guarantee that the configured file can
-be opened. Filesystem failures may surface during logging or cleanup.
+File output delegates storage and lifecycle operations to
+[go-filesink v0.3.0](https://github.com/DaniDeer/go-filesink/tree/v0.3.0).
+Acquisition is eager; invalid paths or policies can fail initialization.
+The application must control directory mutation and ensure exclusive
+file writer ownership across path aliases.
 
-These backend settings remain fixed until file sink configuration
-and integration acceptance are completed.
+A nil `FileConfig.Policy` selects `DefaultFilePolicy()`:
+
+| Policy field | Default |
+| ------------ | ------- |
+| `Rotation.MaxBytes` | 100 MiB |
+| `Retention.MaxBackups` | 5 |
+| `Retention.MaxAge` | 30 days |
+| `Retention.MaxTotalBytes` | 0 (unlimited) |
+| `Compression` | true |
+| `Maintenance.Interval` | 1 minute |
+| `Buffer.MaxBytes` | 32 KiB |
+| `Buffer.MaxDelay` | 1 second |
+
+The backend attempts timed delivery after the oldest pending unit
+reaches the configured delay. This is a scheduling objective, not a
+delivery deadline. Rotation is size-based; an oversized record can
+occupy an entire segment. Retention and compression run during
+maintenance, not continuously. Scheduled maintenance starts after
+the first interval and uses a fixed delay between executions.
+
+To customize defaults, modify an independent policy value:
+
+```go
+policy := logx.DefaultFilePolicy()
+policy.Rotation.MaxBytes = 50 * 1024 * 1024
+policy.Retention.MaxBackups = 10
+
+config := logx.Config{
+    File: &logx.FileConfig{
+        Filename: "app.log",
+        Policy:   &policy,
+    },
+}
+```
+
+Explicit policies are used as supplied, without merging defaults.
+`&logx.FilePolicy{}` selects direct record delivery without automatic
+rotation, retention, compression, or scheduled maintenance.
+Negative limits are invalid; a positive buffer delay requires a positive
+buffer capacity. A zero maintenance interval selects manual maintenance;
+a zero buffer delay disables timed delivery.
+
+Each write unit uses the backend's record mode. Partial writes attempt
+verified rollback; an unverified file state fails closed. This is not a
+crash-recovery or power-loss durability guarantee. Buffered acceptance
+means the record was copied into backend-owned memory, not necessarily
+delivered to the file.
+
+See [sinks and lifecycle](docs/sinks-lifecycle.md) for operational details.
 
 #### Static Attrs and Build Info
 
@@ -95,13 +175,12 @@ Use `DefaultAttrs` and `Build` to stamp every log line with process-wide context
 var (
     version   string // set via -ldflags "-X main.version=v1.2.3"
     commit    string // set via -ldflags "-X main.commit=$(git rev-parse --short HEAD)"
-    buildDate string // set via -ldflags "-X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    buildDate string // set via -ldflags "-X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 )
 
 // In main() or init():
-logger, cleanup, err := logx.New(logx.Config{
-    Level:   slog.LevelInfo,
-    Console: true,
+result, err := logx.New(logx.Config{
+    Console: &logx.ConsoleConfig{},
     DefaultAttrs: []slog.Attr{
         slog.String("service", "order-api"),
         slog.String("env",     "production"),
@@ -110,7 +189,7 @@ logger, cleanup, err := logx.New(logx.Config{
     Build: &logx.BuildInfo{
         Version: version,   // set via -ldflags "-X main.version=v1.2.3"
         Commit:  commit,    // set via -ldflags "-X main.commit=$(git rev-parse --short HEAD)"
-        Date:    buildDate, // set via -ldflags "-X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        Date:    buildDate, // set via -ldflags "-X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     },
 })
 ```
@@ -175,111 +254,100 @@ Always handle the `Cleanup` error explicitly:
 
 ```go
 defer func() {
-    if err := cleanup(); err != nil {
+    if err := result.Cleanup(); err != nil {
         fmt.Fprintf(os.Stderr, "cleanup failed: %v\n", err)
     }
 }()
 ```
 
-Cleanup releases resources owned by the logger. With the current
-file backend, this includes flushing the write buffer and attempting
-to close the file even when flushing fails.
+Cleanup releases logger-owned resources by delegating file closure to
+go-filesink. The backend stops its workers, attempts final buffered
+delivery and releases its file resources. Cleanup does not separately
+invoke Flush, Sync, or Maintain.
 
-Cleanup also reports bounded evidence of historical runtime delivery
-failures observed before its per-component diagnostic snapshots.
-A non-nil result can therefore indicate an earlier delivery failure
-even when all resource release operations succeeded.
+Cleanup aggregates resource release errors and bounded historical evidence
+from console delivery, file delivery, buffered file delivery, and file
+maintenance. The original error causes remain inspectable through
+`errors.Is` and `errors.As`.
 
-The original error causes remain inspectable through `errors.Is`
-and `errors.As`.
+Repeated and concurrent cleanup calls return the same completed result.
+File delivery and file controls after closure return `fs.ErrClosed`
+at their respective boundaries. Console output remains available while
+the borrowed standard error stream remains usable.
 
-Repeated and concurrent cleanup calls return the same completed
-result. File delivery after closure returns `fs.ErrClosed` at the
-handler boundary and cannot reopen the closed backend.
-
-Console output uses the borrowed standard error stream and remains
-available after cleanup while that stream remains usable.
-
-Stop and join logging producers before cleanup when a final report
-of their attempted deliveries is required. Cleanup does not wait
-for all concurrent logger invocations or impose a shutdown timeout.
-
+Stop and join logging producers before cleanup when a final report of
+their attempted deliveries is required. Cleanup does not wait for all
+concurrent logger invocations or impose a shutdown timeout.
 Successful cleanup does not guarantee power-loss durability.
 
 #### Runtime Diagnostics
 
-Use `logx.NewWithDiagnostics` when applications need to observe
-delivery failures during normal operation.
+Every successful factory result includes a diagnostic handle.
+The standard `slog.Logger` convenience methods do not return handler
+errors, but factory-created handlers retain bounded failure evidence.
+Direct `Handler.Handle` calls still return delivery errors.
 
 ```go
-logger, cleanup, diagnostics, err := logx.NewWithDiagnostics(
-    logx.Config{
-        Console: true,
-        File:    "app.log",
-    },
-)
-if err != nil {
-    return err
-}
+snapshot := result.Diagnostics.Snapshot()
 
-logger.Info("service started")
+// Export counters through application-owned observability.
+consoleFailures := snapshot.Console.Delivery.Count
+fileFailures := snapshot.File.Delivery.Count
+bufferedFailures := snapshot.File.BufferedDelivery.Count
+maintenanceFailures := snapshot.File.Maintenance.Count
 
-snapshot := diagnostics.Snapshot()
-
-// Export these counters through application-owned observability.
-consoleFailures := snapshot.Console.Count
-fileFailures := snapshot.File.Count
-
-_ = consoleFailures
-_ = fileFailures
-
-// Stop and join logging producers before final cleanup.
-return cleanup()
+_, _, _, _ = consoleFailures, fileFailures, bufferedFailures, maintenanceFailures
 ```
 
-Both factories use the same implementation. The existing `New`
-signature and `Config` remain unchanged.
+| History | Observes |
+| ------- | -------- |
+| `Console.Delivery` | Failed console handler invocations |
+| `File.Delivery` | Failed file handler invocations |
+| `File.BufferedDelivery` | Failed attempts to deliver previously accepted buffered units |
+| `File.Maintenance` | Failed admitted maintenance executions |
 
-Each configured sink exposes:
+Each history exposes a saturating `Count`, the `First` error, and the
+`Last` error. `Console.Enabled` and `File.Enabled` describe configuration,
+not health or lifecycle. Snapshots are concurrency-safe value copies,
+not globally atomic across all histories. Retained error objects must
+be treated as immutable.
 
-| Field | Meaning |
-| ----- | ------- |
-| `Enabled` | Whether the sink was configured at initialization |
-| `Count` | Failed handler invocations, saturating at maximum uint64 |
-| `First` | First observed non-nil handler error |
-| `Last` | Most recently observed non-nil handler error |
+Derived loggers share observation state; independent factories do not.
+Successful operations do not reset historical counters. Diagnostics
+remain available after cleanup; later failures may update live snapshots
+without changing the completed cleanup result.
 
-The standard `slog.Logger` methods do not return handler errors.
-Factory-created handlers retain diagnostic evidence of those
-failures. Direct `Handler.Handle` calls still return delivery errors.
+Cleanup retains the first and last error per history, or a single error
+once when only one failure was observed. Intermediate error identities
+are not retained. The same cause may appear in multiple domains;
+counts are not exact lost-record counts.
 
-Diagnostic snapshots are concurrency-safe value copies of each
-sink's state. They are not globally atomic across all sinks.
-Error objects are retained by reference and must be treated as
-read-only.
+Applications own diagnostic reporting, health evaluation and metrics.
+go-logx does not automatically retry, export or recursively log failures.
+Report failures through an independent destination; avoid sensitive
+error details and individual error messages as metric labels.
 
-Derived loggers share their original sink observation states.
-Independent logger instances maintain independent diagnostics.
+#### Optional File Control
 
-Successful delivery does not reset historical counters. Diagnostics
-remain available after cleanup, and subsequent failures may update
-live snapshots without changing the completed cleanup result.
+Normal logging requires no manual file operations. When file output is
+enabled, `result.File` provides explicit operations for exceptional needs:
 
-Cleanup includes the first and last observed runtime errors per
-sink, or the original error once when only one failure was observed.
-Intermediate error identities are not retained.
+| Method | Purpose |
+| ------ | ------- |
+| `Flush()` | Deliver pending buffered records |
+| `Sync()` | Deliver pending records and synchronize the active file |
+| `Rotate()` | Drain pending records and request explicit rotation |
+| `Maintain()` | Request archive maintenance |
 
-The counters describe failed handler invocations, not exact lost
-record counts or failed physical storage operations. `Enabled`
-describes configuration rather than current health or lifecycle.
+Each operation returns its backend error directly. `File` is nil when file
+output is disabled. A zero-value `FileControl` and operations after
+completed cleanup return `fs.ErrClosed`.
 
-Applications own diagnostic reporting, health evaluation, and
-metrics collection. The library does not automatically retry,
-report, or recursively log its observed failures.
-
-Report logging failures through an independent destination.
-Do not use individual error messages as metric labels, and avoid
-exposing sensitive error details in externally accessible diagnostics.
+`Flush` does not request a separate synchronization operation (automatic
+rotation may synchronize the outgoing segment). `Sync` does not establish
+archive or directory durability. `Rotate` may trigger automatic rotation
+while draining before the explicit rotation is attempted. Maintenance is
+independent of active-file delivery.
 
 ---
 
@@ -380,18 +448,18 @@ traces and cause fields are omitted for brevity.
 
 ```json
 {
-	"level": "ERROR",
-	"msg": "batch failed",
-	"failed": 2,
-	"total": 10,
-	"errors": {
-		"0": { "message": "item failed: connection refused", "item_id": "i-1" },
-		"1": {
-			"message": "item failed: timeout",
-			"item_id": "i-5",
-			"timeout_ms": 5000
-		}
-	}
+        "level": "ERROR",
+        "msg": "batch failed",
+        "failed": 2,
+        "total": 10,
+        "errors": {
+                "0": { "message": "item failed: connection refused", "item_id": "i-1" },
+                "1": {
+                        "message": "item failed: timeout",
+                        "item_id": "i-5",
+                        "timeout_ms": 5000
+                }
+        }
 }
 ```
 

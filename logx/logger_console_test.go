@@ -21,6 +21,7 @@ type borrowedConsoleWriter struct {
 
 func (w *borrowedConsoleWriter) Close() error {
 	w.closeCalls++
+
 	return nil
 }
 
@@ -28,14 +29,18 @@ func TestLoggerConsole_ConfigurationMapping(t *testing.T) {
 	writer := &borrowedConsoleWriter{}
 	backend := &fakeFileBackend{}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console:     true,
-			ConsoleJSON: true,
-			Level:       slog.LevelDebug,
-			AddSource:   true,
-			File:        "test.log",
-			FileLevel:   slog.LevelWarn,
+			Console: &ConsoleConfig{
+				JSON:      true,
+				Level:     slog.LevelDebug,
+				AddSource: true,
+			},
+			File: &FileConfig{
+				Filename:  "test.log",
+				Level:     slog.LevelWarn,
+				AddSource: true,
+			},
 			DefaultAttrs: []slog.Attr{
 				slog.String("service", "factory-test"),
 			},
@@ -54,10 +59,10 @@ func TestLoggerConsole_ConfigurationMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Debug("console only")
-	logger.Warn("shared record")
+	result.Logger.Debug("console only")
+	result.Logger.Warn("shared record")
 
-	if err := cleanup(); err != nil {
+	if err := result.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -162,11 +167,14 @@ func TestLoggerConsole_BorrowedOwnershipAfterCleanup(t *testing.T) {
 				closeErr: fault,
 			}
 
-			logger, cleanup, err := newLoggerWithDependencies(
+			result, err := newLogger(
 				Config{
-					Console:     true,
-					ConsoleJSON: true,
-					File:        "test.log",
+					Console: &ConsoleConfig{
+						JSON: true,
+					},
+					File: &FileConfig{
+						Filename: "test.log",
+					},
 				},
 				writer,
 				func(filesink.Config) (filesink.Backend, error) {
@@ -177,18 +185,18 @@ func TestLoggerConsole_BorrowedOwnershipAfterCleanup(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			derived := logger.With("component", "derived")
+			derived := result.Logger.With("component", "derived")
 
-			logger.Info("before cleanup")
+			result.Logger.Info("before cleanup")
 
 			for range 3 {
-				if err := cleanup(); !errors.Is(err, fault) {
+				if err := result.Cleanup(); !errors.Is(err, fault) {
 					t.Fatalf("cleanup = %v; want %v", err, fault)
 				}
 			}
 
 			for _, instance := range []*slog.Logger{
-				logger,
+				result.Logger,
 				derived,
 			} {
 				record := slog.NewRecord(
@@ -241,10 +249,9 @@ func TestLoggerConsole_BorrowedOwnershipAfterCleanup(t *testing.T) {
 func TestLoggerConsole_ConsoleOnlyLifecycle(t *testing.T) {
 	writer := &borrowedConsoleWriter{}
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			Level:   slog.LevelInfo,
+			Console: &ConsoleConfig{},
 		},
 		writer,
 		func(filesink.Config) (filesink.Backend, error) {
@@ -256,16 +263,16 @@ func TestLoggerConsole_ConsoleOnlyLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Debug("filtered")
-	logger.Info("before cleanup")
+	result.Logger.Debug("filtered")
+	result.Logger.Info("before cleanup")
 
 	for range 3 {
-		if err := cleanup(); err != nil {
+		if err := result.Cleanup(); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	logger.Info("after cleanup")
+	result.Logger.Info("after cleanup")
 
 	output := writer.String()
 
@@ -291,10 +298,12 @@ func TestLoggerConsole_AcquisitionFailurePreservesWriter(t *testing.T) {
 	writer := &borrowedConsoleWriter{}
 	fault := errors.New("file acquisition failed")
 
-	logger, cleanup, err := newLoggerWithDependencies(
+	result, err := newLogger(
 		Config{
-			Console: true,
-			File:    "test.log",
+			Console: &ConsoleConfig{},
+			File: &FileConfig{
+				Filename: "test.log",
+			},
 		},
 		writer,
 		func(filesink.Config) (filesink.Backend, error) {
@@ -306,8 +315,8 @@ func TestLoggerConsole_AcquisitionFailurePreservesWriter(t *testing.T) {
 		t.Errorf("initialization error = %v; want %v", err, fault)
 	}
 
-	if logger != nil || cleanup != nil {
-		t.Error("partially initialized logger returned")
+	if result != nil {
+		t.Error("partially initialized result returned")
 	}
 
 	if writer.closeCalls != 0 {
@@ -320,5 +329,89 @@ func TestLoggerConsole_AcquisitionFailurePreservesWriter(t *testing.T) {
 
 	if _, err := writer.WriteString("caller retains ownership"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLoggerConsole_IndependentSourceConfiguration(t *testing.T) {
+	tests := []struct {
+		name          string
+		consoleSource bool
+		fileSource    bool
+	}{
+		{
+			name: "both disabled",
+		},
+		{
+			name:          "console only",
+			consoleSource: true,
+		},
+		{
+			name:       "file only",
+			fileSource: true,
+		},
+		{
+			name:          "both enabled",
+			consoleSource: true,
+			fileSource:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			writer := &borrowedConsoleWriter{}
+			backend := &fakeFileBackend{}
+
+			result, err := newLogger(
+				Config{
+					Console: &ConsoleConfig{
+						JSON:      true,
+						AddSource: tt.consoleSource,
+					},
+					File: &FileConfig{
+						Filename:  "test.log",
+						AddSource: tt.fileSource,
+					},
+				},
+				writer,
+				func(filesink.Config) (filesink.Backend, error) {
+					return backend, nil
+				},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result.Logger.Info("source configuration")
+
+			if err := result.Cleanup(); err != nil {
+				t.Fatal(err)
+			}
+
+			fileData, _, _ := backend.snapshot()
+
+			outputs := []struct {
+				name       string
+				data       string
+				wantSource bool
+			}{
+				{"console", writer.String(), tt.consoleSource},
+				{"file", fileData, tt.fileSource},
+			}
+
+			for _, output := range outputs {
+				var record map[string]any
+
+				if err := json.Unmarshal([]byte(output.data), &record); err != nil {
+					t.Fatalf("%s: %v", output.name, err)
+				}
+
+				_, exists := record["source"]
+
+				if exists != output.wantSource {
+					t.Errorf("%s source presence = %t; want %t",
+						output.name, exists, output.wantSource)
+				}
+			}
+		})
 	}
 }

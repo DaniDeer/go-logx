@@ -13,6 +13,7 @@ import (
 
 	"github.com/DaniDeer/go-logx/attr"
 	"github.com/DaniDeer/go-logx/errx"
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -81,11 +82,13 @@ func assertIntegrationStack(
 }
 
 func TestComponentIntegration_Factory(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "integration.jsonl")
+	path := filepath.Join(testutil.TempDir(t), "integration.jsonl")
 
-	logger, cleanup, err := logx.New(logx.Config{
-		File:      path,
-		FileLevel: slog.LevelInfo,
+	result, err := logx.New(logx.Config{
+		File: &logx.FileConfig{
+			Filename: path,
+			Level:    slog.LevelInfo,
+		},
 		DefaultAttrs: []slog.Attr{
 			slog.String("service", "integration"),
 		},
@@ -103,7 +106,7 @@ func TestComponentIntegration_Factory(t *testing.T) {
 
 	t.Cleanup(func() {
 		if !cleaned {
-			if err := cleanup(); err != nil {
+			if err := result.Cleanup(); err != nil {
 				t.Errorf("cleanup logger: %v", err)
 			}
 		}
@@ -111,7 +114,7 @@ func TestComponentIntegration_Factory(t *testing.T) {
 
 	ctx := logx.WithLogger(
 		t.Context(),
-		logger.With(
+		result.Logger.With(
 			attr.Group("request",
 				slog.String("id", "req-42"),
 			),
@@ -147,9 +150,9 @@ func TestComponentIntegration_Factory(t *testing.T) {
 		payload...,
 	)
 
-	logger.Info("service stopped")
+	result.Logger.Info("service stopped")
 
-	err = cleanup()
+	err = result.Cleanup()
 	cleaned = true
 
 	if err != nil {

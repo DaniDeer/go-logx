@@ -1265,3 +1265,1957 @@ services, or external dependencies.
 
 The internal architecture checkpoint does not close GLX-06 or
 establish overall release readiness.
+
+### GLX-06.1 - Accepted File Sink Integration Architecture
+
+The accepted target architecture is defined in [Architecture](architecture.md).
+
+The integration uses the published and independently qualified
+go-filesink v0.3.0 release.
+
+go-logx owns logging behavior and logger-level resource ownership.
+go-filesink exclusively owns file sink behavior and its internal
+resource lifecycle.
+
+The following acceptance requirements apply to the replacement-backend
+integration. Architecture approval does not establish implementation
+or release acceptance.
+
+#### Functional Acceptance Criteria
+
+| ID | Acceptance requirement |
+| -- | ---------------------- |
+| ACC-01 | Public configuration, defaults, explicit zero values, validation, and configuration ownership |
+| ACC-02 | Successful factory initialization, disabled logger behavior, and initialization rollback |
+| ACC-03 | Eager filesystem acquisition and removal of deferred LF-01 test skips |
+| ACC-04 | Native slog semantics, independent filtering, and complete structured file records |
+| ACC-05 | Append, rotation, retention, and compression through the backend |
+| ACC-06 | Manual and managed maintenance with observable maintenance failures |
+| ACC-07 | Independent handler, buffered delivery, and maintenance histories with concurrent diagnostic access |
+| ACC-08 | Explicit Flush, Sync, Rotate, and Maintain operations with preserved backend errors |
+| ACC-09 | Idempotent cleanup, backend-owned worker termination, final delivery, and error aggregation |
+| ACC-10 | Concurrent logging, file control, diagnostic access, and cleanup |
+| ACC-11 | Bounded resources without redundant buffers, workers, or backend synchronization |
+| ACC-12 | Removal of Lumberjack and exclusion of third-party backend types from the public API |
+| ACC-13 | Reproducible performance and resource-efficiency qualification |
+| ACC-14 | Native platform qualification, including Linux and Windows |
+| ACC-15 | Complete canonical quality gates and required hosted checks |
+| ACC-16 | Consistent architecture, public GoDoc, README, documentation site, and examples |
+
+Integration tests qualify the logging-to-backend boundary rather than
+reimplementing the standalone go-filesink qualification suite.
+
+Missing backend capabilities must be addressed through separately
+approved consumer-driven backend maintenance.
+
+#### Performance and Resource Acceptance
+
+| ID | Acceptance requirement |
+| -- | ---------------------- |
+| PERF-01 | No redundant file delivery buffer in go-logx |
+| PERF-02 | No additional delivery or maintenance workers |
+| PERF-03 | No redundant backend write or close synchronization |
+| PERF-04 | Configuration-bounded pending payload and metadata, and bounded retained diagnostic references |
+| PERF-05 | Reproducible comparison with the transitional Lumberjack integration |
+| PERF-06 | Comparison of direct record and buffered record delivery |
+| PERF-07 | Complete record integrity across rotation and graceful cleanup |
+| PERF-08 | Investigation of reproducible performance regressions before acceptance |
+
+Performance measurements must distinguish buffered acknowledgment
+from completed file delivery and include final delivery costs.
+
+Report benchmark revisions, environment, workload, throughput,
+ns/op, B/op, allocs/op, and relevant limitations.
+
+The initial default buffer capacity of 8 KiB and delivery delay of
+one second were subject to performance qualification.
+
+On 2026-12-16, GLX-06.7 architectural approval changed the default
+buffer payload capacity to 32 KiB (32,768 bytes), based on consumer
+performance and resource qualification.
+
+The delivery delay of one second and all other default policies
+remain unchanged. Explicit policies retain their existing semantics
+and are not merged with defaults.
+
+The approved capacity is a consumer-specific engineering tradeoff,
+not a universal performance recommendation or a process-memory bound.
+
+Changes to accepted defaults require explicit architectural approval.
+
+#### Implementation Sequence
+
+| Milestone | Scope |
+| --------- | ----- |
+| GLX-06.1 | Architecture consolidation and acceptance contracts |
+| GLX-06.2 | Public configuration API, defaults, and validation |
+| GLX-06.3 | go-filesink adapter and removal of redundant backend infrastructure |
+| GLX-06.4 | Diagnostic snapshots and explicit file control operations |
+| GLX-06.5 | Logger factory integration, resource ownership, and cleanup |
+| GLX-06.6 | Integrated regression tests, examples, and Lumberjack removal |
+| GLX-06.7 | Delivery integrity, rotation, performance, and resource qualification |
+| GLX-06.8 | Canonical quality gates and native hosted qualification |
+| GLX-06.9 | Final integrated acceptance |
+
+Each milestone must preserve the accepted responsibility boundaries.
+
+No milestone may claim implementation or qualification evidence
+that has not yet been established.
+
+Development follows the repository's protected-main, feature-branch,
+pull-request, and declarative-first engineering requirements.
+
+GLX-06 remains open until the functional, performance, security,
+documentation, and native platform acceptance requirements are met.
+
+### GLX-06.6 - Integrated Implementation Checkpoint
+
+The replacement file sink integration is implemented as of
+2026-12-15. Complete GLX-06 acceptance remains pending.
+
+This historical checkpoint records the implementation and local
+validation evidence established on the GLX-06 integration feature
+branch as of 2026-12-15.
+
+Its implementation status and remaining qualification items
+describe that checkpoint, not the current integration status.
+Subsequent qualification evidence is recorded below.
+
+#### Implementation Status
+
+| Milestone | Status |
+| --------- | ------ |
+| GLX-06.1 | Architecture and acceptance contracts established |
+| GLX-06.2 | Public configuration and default policy implemented |
+| GLX-06.3 | go-filesink v0.3.0 adapter implemented |
+| GLX-06.4 | Diagnostic snapshots and file control implemented |
+| GLX-06.5 | Factory integration and cleanup implemented |
+| GLX-06.6 | Integrated regression and documentation migration in progress |
+| GLX-06.7 | Pending |
+| GLX-06.8 | Pending |
+| GLX-06.9 | Pending |
+
+#### Established Validation Evidence
+
+Local validation completed on Linux AMD64 with the canonical
+development toolchain.
+
+| Validation | Result |
+| ---------- | ------ |
+| Library build | Passed |
+| Internal file sink adapter race tests | Passed |
+| Internal file sink adapter statement coverage | 100.0% |
+| Integrated logx package race tests | Passed |
+| Root-module build | Passed |
+| Root-module race regression | Passed, one repetition |
+| Public FileControl qualification | Passed, 3 tests and 16 subtests |
+| Standalone pkg-errors example build | Passed |
+| Markdown linting | Passed, 20 files, zero errors |
+| Local documentation links | Passed, 56 valid links |
+| Strict Zensical build | Passed |
+| Bundled Mermaid runtime and notices | Passed |
+| Generated-site links | Passed, 695 valid links |
+
+The standalone pkg-errors example module contains no test files.
+Its build establishes compilation compatibility rather than
+independent functional test coverage.
+
+The documentation evidence above predates this checkpoint update.
+
+#### Logger Factory Finding Reassessment
+
+The following reassessment supplements the historical internal
+sink architecture checkpoint.
+
+| Finding | Current evidence |
+| ------- | ---------------- |
+| LF-01 | Eager acquisition implemented; previously deferred tests enabled and passed locally |
+| LF-02 | Backend-owned final delivery and resource release integrated |
+| LF-03 | Write and close synchronization delegated to go-filesink |
+| LF-04 | Concurrent cleanup result preservation passed locally |
+| LF-05 | Shared lifecycle manager retained; regression passed |
+| LF-06 | Explicit configuration and maintenance policy implemented |
+| LF-07 | Disabled logger contract passed locally |
+| LF-08 | Independent diagnostic histories implemented and tested locally |
+| LF-09 | Explicit buffering and synchronization policies implemented |
+| LF-10 | Backend-owned terminal lifecycle integrated and tested locally |
+
+These results do not establish final closure of findings requiring
+additional native, performance, or backend integration evidence.
+
+#### Responsibility Boundary
+
+The integration delegates file acquisition, record delivery,
+buffering, scheduling, maintenance, synchronization, rotation,
+retention, compression, and resource release to go-filesink.
+
+The transitional ManagedSink implementation and Lumberjack adapter
+have been removed from the production implementation.
+
+The logger retains responsibility for handler composition,
+configuration translation, handler failure observation, diagnostic
+translation, and logger-level resource ownership.
+
+No additional file delivery infrastructure has been introduced.
+
+#### Remaining Qualification
+
+- Root-module dependency cleanup and Lumberjack removal.
+- Complete integrated regression after dependency cleanup.
+- Real-backend file control and concurrent lifecycle qualification.
+- Integrated delivery integrity, rotation, retention, and compression.
+- Integrated maintenance and buffered delivery diagnostics.
+- Performance comparison and bounded resource qualification.
+- Public API documentation consistency.
+- Canonical quality gates and security reassessment.
+- Native platform qualification and required hosted checks.
+- Final GLX-06 acceptance review.
+
+At this checkpoint, the initial default file policy remained
+unchanged and subject to performance qualification.
+
+The subsequent GLX-06.7 qualification records the approved
+change to a 32 KiB default buffer capacity.
+
+This checkpoint does not establish release readiness or authorize
+publication.
+
+### GLX-06.7 - Functional Integration Qualification
+
+The functional integration suite qualifies go-logx against the
+published go-filesink v0.3.0 backend through the public logger API.
+
+#### Established Validation Evidence
+
+| Qualification | Result |
+| ------------- | ------ |
+| Real-backend FileControl and lifecycle | Passed, 100 race-enabled repetitions |
+| Direct and buffered record integrity | Passed, 20 race-enabled repetitions |
+| Rotation integrity | 42,000 records verified across initial and repeated tests |
+| Compression and decompressed record integrity | Passed |
+| Count, age, and byte retention | Passed |
+| Manual and scheduled maintenance | Passed |
+| Maintenance suite | Passed, 20 race-enabled repetitions |
+| Concurrent logging, controls, and diagnostics | Passed, 100 race-enabled repetitions |
+| Timed buffered delivery | Passed |
+| Concurrent cleanup and control operations | Passed |
+| Active logging during cleanup | Passed, 100 race-enabled repetitions |
+| Final delivery failure aggregation | Passed with a deterministic test backend |
+| Consolidated integration suite | Passed |
+| Root-module race regression | Passed, three repetitions |
+| Formatting and code quality gates | Passed |
+
+#### Concurrency and Record Integrity
+
+The repeated concurrent record integrity test verified 51,200
+records, 12,800 diagnostic snapshots, and 6,400 file control
+invocations.
+
+The active-logging-during-cleanup stress test exercised 102,400
+regular delivery attempts across 100 repetitions.
+
+Successfully accepted records were fully delivered. Rejected
+records remained distinguishable from accepted records, and
+post-cleanup observations did not change completed cleanup results.
+
+These results establish evidence for the observed executions,
+not every possible scheduler interleaving.
+
+#### Diagnostic Qualification Boundaries
+
+The deterministic final delivery failure test verifies diagnostic
+capture after backend closure, preservation of error causes through
+errors.Is and errors.As, overlapping failure observations, and
+stable cleanup results.
+
+Actual maintenance and buffered delivery filesystem failures have
+not been reproduced at the consumer integration boundary.
+
+These failure paths retain their standalone go-filesink
+qualification evidence. Consumer-side diagnostic translation and
+aggregation are qualified using deterministic test backends.
+
+No additional production fault-injection interfaces or duplicated
+backend mechanisms have been introduced.
+
+Real-backend failure qualification remains a documented limitation
+for the final acceptance review.
+
+#### Responsibility and Scope
+
+The initial functional qualification added five test files
+without changing production code, dependencies, or the default
+file policy accepted at that time.
+
+Subsequent performance and resource qualification informed the
+approved default buffer capacity change documented below.
+
+Timed delivery and maintenance tests use bounded observation
+windows. They do not establish scheduling or latency guarantees.
+
+The following sections record subsequent qualification evidence.
+The current acceptance status is maintained in the final
+acceptance assessment and remaining acceptance requirements.
+
+#### File Delivery Performance Qualification
+
+Performance measurements compare the transitional Lumberjack
+integration with the go-filesink v0.3.0 integration through the
+public logger API.
+
+Production revisions:
+
+| Implementation | Revision |
+| --- | --- |
+| Transitional Lumberjack | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| go-filesink integration | `826e24c8cec4c1e257e2d64696b27e0a8ff22eea` |
+
+The workload fixture was shared across revisions. Revision-specific
+factory fixtures accommodated the different public configuration APIs.
+
+The workload source SHA-256 was
+`600557b46fa83c7213fa251cb4a24b0d47c0982ca222a317ff46fdc77b466ae9`.
+
+The measurements used Go 1.26.12 on Linux AMD64, an Intel Xeon
+Platinum 8370C processor, and a development environment with two
+available logical CPUs.
+
+Each principal comparison used five alternating measurement rounds,
+10,000 records per scenario, and GOMAXPROCS values of one or two.
+Payload sizes were 128, 1,024, and 4,096 bytes.
+
+Payload sizes do not represent complete encoded JSON record sizes.
+
+The timed workload includes logger initialization, record production,
+and final cleanup. Output validation checks the expected record count,
+message, and payload outside the timed measurement.
+
+Completed delivery must not be interpreted as producer-only
+acknowledgment latency or guaranteed durable storage latency.
+The benchmark does not independently identify every record.
+
+##### Completed Delivery Time
+
+The following values are median ns/op. Each cell reports the
+Lumberjack baseline followed by the go-filesink candidate.
+
+| Buffer | CPU | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1 | 1657 / 16023 | 4709 / 16637 | 14586 / 26758 |
+| Direct | 2 | 1819 / 13846 | 4630 / 15935 | 15335 / 25989 |
+| 8 KiB | 1 | 1704 / 2017 | 5846 / 5888 | 15717 / 27112 |
+| 8 KiB | 2 | 1685 / 2018 | 4670 / 7090 | 13867 / 26008 |
+| 32 KiB | 1 | 1888 / 1637 | 4536 / 3633 | 16251 / 12510 |
+| 32 KiB | 2 | 1931 / 1646 | 4688 / 4425 | 13381 / 12870 |
+| 64 KiB | 1 | 1733 / 1538 | 4673 / 3428 | 15964 / 10535 |
+| 64 KiB | 2 | 1785 / 1516 | 4539 / 3701 | 17407 / 11350 |
+
+Each comparison has its own measured baseline. Values from different
+comparison runs must not be treated as paired samples.
+
+Relative changes in median execution time:
+
+| Buffer | CPU | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1 | +867.0% | +253.3% | +83.4% |
+| Direct | 2 | +661.2% | +244.2% | +69.5% |
+| 8 KiB | 1 | +18.4% | +0.7% | +72.5% |
+| 8 KiB | 2 | +19.8% | +51.8% | +87.6% |
+| 32 KiB | 1 | -13.3% | -19.9% | -23.0% |
+| 32 KiB | 2 | -14.8% | -5.6% | -3.8% |
+| 64 KiB | 1 | -11.3% | -26.6% | -34.0% |
+| 64 KiB | 2 | -15.1% | -18.5% | -34.8% |
+
+Direct record delivery exhibited reproducible additional cost
+across all six payload and CPU combinations. The observed execution
+time ranges did not overlap with their respective legacy baselines.
+
+The 32 and 64 KiB candidates achieved lower median execution times
+than their respective legacy baselines in all tested combinations.
+
+Several buffered comparison ranges overlapped. These results do
+not establish statistical significance or universal superiority.
+
+##### Completed Delivery Throughput
+
+Throughput is derived from median ns/op as 1,000,000,000 divided
+by the measured time per operation.
+
+Representative CPU=1 candidate throughput, rounded to the nearest
+thousand records per second:
+
+| Buffer | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: |
+| Direct | 62000 | 60000 | 37000 |
+| 8 KiB | 496000 | 170000 | 37000 |
+| 32 KiB | 611000 | 275000 | 80000 |
+| 64 KiB | 650000 | 292000 | 95000 |
+
+These are aggregate benchmark rates including final cleanup,
+not individual record latency measurements.
+
+##### Allocation Characterization
+
+Median allocation results for CPU=1:
+
+| Buffer | Payload | Legacy B/op | Candidate B/op | Legacy allocs/op | Candidate allocs/op |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direct | 128 B | 17 | 544 | 1 | 4 |
+| Direct | 1 KiB | 17 | 544 | 1 | 4 |
+| Direct | 4 KiB | 17 | 544 | 1 | 4 |
+| 8 KiB | 128 B | 17 | 33 | 1 | 1 |
+| 8 KiB | 1 KiB | 17 | 93 | 1 | 1 |
+| 8 KiB | 4 KiB | 17 | 545 | 1 | 4 |
+| 32 KiB | 128 B | 17 | 30 | 1 | 1 |
+| 32 KiB | 1 KiB | 17 | 41 | 1 | 1 |
+| 32 KiB | 4 KiB | 17 | 98 | 1 | 1 |
+| 64 KiB | 128 B | 17 | 38 | 1 | 1 |
+| 64 KiB | 1 KiB | 17 | 40 | 1 | 1 |
+| 64 KiB | 4 KiB | 17 | 65 | 1 | 1 |
+
+Allocation counts and cumulative allocated bytes do not represent
+retained heap or maximum process memory.
+
+The larger native buffers reduce per-record allocation costs
+for larger encoded records without introducing another buffer
+in go-logx.
+
+##### Measurement Provenance
+
+The principal comparison artifacts are:
+
+| Buffer | CPU=1 | CPU=2 |
+| --- | --- | --- |
+| Direct | `compare.lhY3i17J` | `compare.CgLAarCp` |
+| 8 KiB | `compare.2dFEAgix` | `compare.qk4mR1oM` |
+| 32 KiB | `compare.6adViXhF` | `compare.e8nRCE8Y` |
+| 64 KiB | `compare.Jq2xFtlo` | `compare.9QO2lOKu` |
+
+The generated artifacts reside under `dist/benchmark/`.
+They are local measurement artifacts, not tracked release assets.
+
+Historical environment files contain literal newline escape
+sequences in some metadata fields. The recorded revisions,
+buffer selections, workload hash, and measurement summaries
+remain identifiable.
+
+The historical comparison harness did not explicitly record
+the managed-policy environment parameter. Managed configuration
+comparisons are identified by their separately retained measurement
+protocols. Missing metadata is not reconstructed as verified fact.
+
+The corrected harness records buffer and managed parameters
+explicitly for revision-specific factory comparisons.
+
+#### Buffer Capacity Decision
+
+Additional same-revision comparisons evaluated managed file
+policies with different native record buffer capacities.
+
+The following median execution times are in ns/op.
+Each candidate is compared with its own 8 KiB reference.
+
+| Candidate | CPU | Payload | 8 KiB | Candidate | Change |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 32 KiB | 1 | 128 B | 1999 | 1721 | -13.9% |
+| 32 KiB | 1 | 1 KiB | 5910 | 3648 | -38.3% |
+| 32 KiB | 1 | 4 KiB | 26613 | 12543 | -52.9% |
+| 32 KiB | 2 | 128 B | 2327 | 1643 | -29.4% |
+| 32 KiB | 2 | 1 KiB | 6798 | 4837 | -28.8% |
+| 32 KiB | 2 | 4 KiB | 30366 | 13386 | -55.9% |
+| 64 KiB | 1 | 128 B | 2486 | 1531 | -38.4% |
+| 64 KiB | 1 | 1 KiB | 6267 | 3934 | -37.2% |
+| 64 KiB | 1 | 4 KiB | 29104 | 10802 | -62.9% |
+| 64 KiB | 2 | 128 B | 2295 | 1578 | -31.2% |
+| 64 KiB | 2 | 1 KiB | 6866 | 3863 | -43.7% |
+| 64 KiB | 2 | 4 KiB | 34437 | 13428 | -61.0% |
+
+The managed candidate measurements are retained in
+`dist/benchmark/managed-buffer-candidates.txt` and their
+associated comparison directories:
+
+| Comparison | CPU=1 | CPU=2 |
+| --- | --- | --- |
+| 8 vs. 32 KiB | `compare.zEKVa1KG` | `compare.s5A5qBFz` |
+| 8 vs. 64 KiB | `compare.8NJw08ZG` | `compare.gKPYjNdF` |
+
+A separate buffer sensitivity investigation included 16 KiB
+and demonstrated the workload-dependent benefit of increasing
+native buffer capacity.
+
+The performance advantage is particularly relevant when encoded
+JSON records exceed half of an 8 KiB buffer and therefore cannot
+be grouped two at a time within that capacity.
+
+On 2026-12-16, explicit architectural approval selected 32 KiB
+as the new go-logx default payload buffer capacity.
+
+The decision balances:
+
+- Completed-delivery performance.
+- Per-record allocation cost.
+- Configured per-sink payload capacity.
+- Retained heap observed under representative test workloads.
+- Existing backend ownership and safety contracts.
+
+The 32 KiB default increases configured payload capacity by
+24 KiB per file sink relative to the initial 8 KiB default.
+
+This is not a bound on the increase in total heap or process
+memory, because boundary metadata and other allocations are
+separate resource components.
+
+The 64 KiB candidate offers additional throughput benefits in
+some workloads but doubles configured payload capacity relative
+to the approved 32 KiB default.
+
+The 8 KiB and 64 KiB configurations remain available through
+explicit policies.
+
+The one-second delivery delay and all other default policies
+remain unchanged. No backend version, record safety mechanism,
+public configuration API, worker ownership, or synchronization
+contract changed.
+
+The decision is specific to the go-logx consumer and does not
+establish an optimal or universal go-filesink default.
+
+#### Approved Default Policy Qualification
+
+The production change is limited to the default buffer payload
+capacity in `DefaultFilePolicy`.
+
+The existing backend configuration mapping test initially rejected
+the changed production value against its independent 8 KiB
+expectation. The observed backend configuration confirmed that
+all other mapped default values remained unchanged.
+
+The independent expectation was then updated to 32 KiB and
+a complete public default policy contract test was added.
+
+| Qualification | Result |
+| --- | --- |
+| Complete default policy contract | Passed |
+| Independent default policy values | Passed |
+| Implicit default backend mapping | Passed |
+| Explicit zero-value policy | Passed |
+| Explicit 8 KiB policy | Passed |
+| Explicit custom policy | Passed |
+| Configuration ownership | Passed |
+| Independent backend instances | Passed |
+| Backend acquisition and failure handling | Passed |
+
+The focused contract and backend regression selection passed
+three race-enabled repetitions, comprising 30 top-level test
+executions and their associated subtests.
+
+Explicit policies are captured without merging default values.
+
+#### Managed Production Timer Qualification
+
+The opt-in production timer suite exercised the real go-filesink
+v0.3.0 backend through the public logger API.
+
+Four scenarios were qualified:
+
+- Implicit default policy selected through a nil policy.
+- Explicit managed 8 KiB buffer.
+- Explicit managed 32 KiB buffer.
+- Explicit managed 64 KiB buffer.
+
+The implicit default scenario does not override the buffer or
+any other policy field.
+
+All four scenarios passed three race-enabled repetitions,
+for a total of twelve successful scenario executions.
+
+| Qualification | Result |
+| --- | --- |
+| Timed buffered delivery without explicit flush | 12/12 passed |
+| Scheduled maintenance without explicit maintenance invocation | 12/12 passed |
+| Archive compression and decompressed integrity | 12/12 passed |
+| Active record integrity after cleanup | 12/12 passed |
+| Absence of observed diagnostic failures | 12/12 passed |
+| Repeated successful cleanup | 12/12 passed |
+
+Observed timer ranges:
+
+| Configuration | Delivery, ms | Scheduled compression, s |
+| --- | --- | --- |
+| Implicit default | 1016.5-1018.0 | 60.054-60.056 |
+| 8 KiB | 1012.1-1017.2 | 60.030-60.098 |
+| 32 KiB | 1015.0-1018.2 | 60.056-60.057 |
+| 64 KiB | 1012.3-1017.6 | 60.027-60.100 |
+
+The complete race-enabled execution took 361.425 seconds
+with two subtests executing concurrently.
+
+Delivery was observed using 20 ms polling intervals and
+maintenance using 100 ms polling intervals.
+
+The delivery observation window was the configured delay
+plus five seconds. The maintenance observation window was
+the configured interval plus fifteen seconds.
+
+These are observed completion times under the tested
+environment, not hard scheduling or delivery guarantees.
+
+The immediate empty-file assertion is also subject to
+process scheduling and does not establish a general
+minimum delivery latency.
+
+The complete public policy contract and independent backend
+configuration mapping tests establish the effective default
+configuration. The real-backend timer test qualifies the
+behavior of the implicit default selection.
+
+#### Worker and Lifecycle Resource Qualification
+
+The opt-in worker qualification observes backend delivery and
+maintenance worker stack signatures through the Go runtime
+goroutine profile.
+
+The qualification covers the following configurations:
+
+| Configuration | Expected backend workers |
+| --- | ---: |
+| No file sink | 0 |
+| Direct delivery | 0 |
+| Buffered delivery without timers | 0 |
+| Timed delivery only | 1 |
+| Scheduled maintenance only | 1 |
+| Managed delivery and maintenance | 2 |
+
+The initial process-wide goroutine-count approach was replaced
+with targeted backend worker observation because unrelated
+runtime goroutines made the global baseline unreliable.
+
+The corrected qualification passed both its isolated and
+combined resource qualification executions.
+
+| Execution | Repetitions | Lifecycle cycles |
+| --- | ---: | ---: |
+| Isolated worker qualification | 3 | 180 |
+| Combined resource qualification | 3 | 180 |
+| Total | 6 | 360 |
+
+All observed worker counts matched the expected configuration.
+
+No matching backend delivery or maintenance workers remained
+after the qualified cleanup operations.
+
+The observation depends on the worker stack signatures of the
+qualified go-filesink version. It is not a general proof of the
+absence of every possible goroutine leak.
+
+The integration does not introduce independent delivery or
+maintenance workers.
+
+#### Heap Footprint Characterization
+
+The opt-in footprint qualification evaluates independent managed
+logger instances with explicit native buffer capacities.
+
+The scenario matrix combines:
+
+- Buffer capacities of 8, 32, and 64 KiB.
+- Instance counts of 1, 8, and 32.
+- A workload of 128 records with 4,096-byte payloads per instance.
+
+The measurements characterize process-wide live heap allocation
+after garbage collection at baseline, idle, loaded, and closed
+observation points.
+
+Public logger results remain referenced during the closed
+observation to characterize resource release independently of
+collecting the complete public result.
+
+| Execution | Repetitions | Scenarios | Logger instances |
+| --- | ---: | ---: | ---: |
+| Isolated footprint qualification | 5 | 45 | 615 |
+| Combined resource qualification | 3 | 27 | 369 |
+| Total | 8 | 72 | 984 |
+
+All scenarios passed with race detection enabled.
+
+The largest scenarios exercised 32 independent managed logger
+instances and 64 matching backend workers.
+
+No matching backend workers remained after cleanup.
+
+Representative median heap differences from the isolated
+five-repetition qualification, with 32 logger instances:
+
+| Buffer per instance | Configured payload, KiB | Loaded heap delta, KiB | Closed heap delta, KiB |
+| --- | ---: | ---: | ---: |
+| 8 KiB | 256 | 263.1 | 52.5 |
+| 32 KiB | 1024 | 1117.0 | 57.8 |
+| 64 KiB | 2048 | 2145.7 | 59.6 |
+
+The combined three-repetition qualification independently
+produced the following median observations for 32 instances:
+
+| Buffer per instance | Loaded heap delta, KiB | Closed heap delta, KiB |
+| --- | ---: | ---: |
+| 8 KiB | 265.6 | 59.5 |
+| 32 KiB | 1116.1 | 60.3 |
+| 64 KiB | 2147.4 | 57.9 |
+
+The observations support the expected relationship between
+configured buffer capacity, instance count, and loaded heap.
+
+The substantially smaller closed heap differences support
+release of backend buffer resources during cleanup, even while
+the public logger results remain referenced.
+
+The measurements are process-wide heap differences, not
+isolated accounting of every allocation attributable to a sink.
+
+Runtime activity, garbage collection, allocator behavior, and
+measurement noise can influence the observed differences.
+
+Configured payload capacity, retained boundary metadata,
+transient allocations, live heap, and resident process memory
+are distinct quantities.
+
+These measurements do not establish peak heap, RSS, or a
+universal maximum per-sink memory requirement.
+
+The explicitly qualified 32 KiB configuration provides resource
+evidence for the subsequently approved default capacity.
+
+#### Benchmark Infrastructure Qualification
+
+The comparison tooling supports reproducible measurements
+across revisions with incompatible public logger factory APIs.
+
+The shared workload fixture is copied into both isolated
+Git worktrees. Revision-specific factory fixtures translate
+the workload into the appropriate public API.
+
+The tooling explicitly controls buffer and managed-policy
+environment parameters for each comparison revision.
+
+For revision-specific factory comparisons, measurement
+metadata includes the selected policies, source revisions,
+workload and factory hashes, and environment information.
+
+The infrastructure qualification included:
+
+| Qualification | Result |
+| --- | --- |
+| Canonical shell formatting | Passed |
+| Bash syntax validation | Passed |
+| ShellCheck | Passed |
+| Python benchmark analysis tests | 7/7 passed |
+| Infrastructure quality gate | Passed |
+| Direct benchmark factory smoke test | Passed |
+| Managed benchmark factory smoke test | Passed |
+| Isolated worktree comparison smoke test | Passed |
+| Alternating measurement order | Passed |
+| Environment metadata inspection | Passed |
+| Workload and factory hash recording | Passed |
+| Temporary worktree cleanup | Passed |
+| Original working tree preservation | Passed |
+
+The end-to-end comparison smoke test used the same production
+revision, 826e24c, for both isolated worktrees.
+
+It compared direct delivery with an explicit managed
+8 KiB policy using two alternating rounds, three payload
+sizes, and 100 records per scenario.
+
+All twelve measured benchmark samples passed their output
+validation.
+
+The corrected environment artifact records:
+
+| Parameter | Before | After |
+| --- | --- | --- |
+| Buffer capacity | 0 | 8192 |
+| Managed policy | 0 | 1 |
+| Production revision | 826e24c | 826e24c |
+
+The smoke-test artifact directory is
+`dist/benchmark/compare.Fbu8iDBy`.
+
+Both factory fixture hashes were
+`bd705a0dbdd3b13a687bb4ff2bbda3dc6b0d3e51d3719be91049d40805fcb55c`.
+
+The shared workload fixture hash was
+`600557b46fa83c7213fa251cb4a24b0d47c0982ca222a317ff46fdc77b466ae9`.
+
+All temporary worktrees were removed after the comparison.
+
+Short smoke measurements exhibited substantial timing
+variation. They qualify the measurement infrastructure
+and are not accepted performance baselines.
+
+The benchmark fixture does not establish individual record
+identity or replace the separate functional integrity suite.
+
+#### Consumer-Driven Backend Performance Investigation
+
+GFS-M01 investigated the additional direct record delivery
+cost observed during GLX-06.7.
+
+The investigation was conducted separately in go-filesink
+without changing production code or accepted safety contracts.
+
+The research checkpoint was independently reviewed,
+preserved in a documentation commit, and pushed to a dedicated
+research branch on 2026-12-16.
+
+| Research artifact | Reference |
+| --- | --- |
+| Backend research base | `4058ab68b10a6dd4b54844604649541f764a002a` |
+| Research checkpoint commit | `d70fedad07730d825ca197f38b33e18ca8c1f2b8` |
+| Research checkpoint tree | `2b4fb2d13039d255623e375cb8e4baf6c5707397` |
+| Research document | [M01-CHECKPOINT.md](https://github.com/DaniDeer/go-filesink/blob/d70fedad07730d825ca197f38b33e18ca8c1f2b8/M01-CHECKPOINT.md) |
+
+The verified document SHA-256 is
+`6ae0bf84d51c93ef1afe2c94e15fd6caaf5512f5419f7802e15679737b770532`.
+
+The original reviewed patch was independently reconstructed
+and compared byte-for-byte with the committed document.
+
+The checkpoint is preserved on the remote research branch.
+The remote commit and tree identities were independently confirmed.
+
+The research commit has not been merged into main, tagged,
+or incorporated into a backend release.
+
+##### Backend Performance Findings
+
+The backend investigation found no general direct-stream
+regression in its comparison with go-filesink v0.2.0.
+
+Direct record mode has additional safety-related costs that
+are not present in the same form in direct stream mode.
+
+The investigated record path verifies active handle identity,
+published path identity, file size, and ownership conditions
+required for safe record delivery and rollback.
+
+A backend allocation profile attributed the measured
+allocation volume as follows:
+
+| Allocation source | Share |
+| --- | ---: |
+| File.Stat | 40.91% |
+| Path Lstat | 39.20% |
+| Path conversion | 18.68% |
+| Other allocations | 1.21% |
+
+Native record buffering can amortize these verification
+costs when multiple records fit into a delivery batch.
+
+The backend measurements used a different processor,
+filesystem, and runtime resource environment from the
+GLX-06.7 consumer measurements.
+
+They explain relevant backend costs but do not independently
+reproduce the complete consumer workload.
+
+##### Configuration-Bounded Metadata
+
+The backend qualification establishes that pending payload
+and the number of record boundary entries are configuration
+bounded.
+
+For nonempty accepted units, the maximum logical number of
+boundary entries cannot exceed the configured byte capacity.
+
+The theoretical one-byte-unit case on a 64-bit platform
+illustrates the distinction between payload and metadata:
+
+| Buffer capacity | Boundary entry payload | Combined logical capacity |
+| --- | ---: | ---: |
+| 8 KiB | 64 KiB | 72 KiB |
+| 32 KiB | 256 KiB | 288 KiB |
+| 64 KiB | 512 KiB | 576 KiB |
+
+These figures describe logical payload and boundary entry
+storage. They exclude slice capacity overhead, allocator
+overhead, worker state, diagnostics, transient allocations,
+and other runtime resources.
+
+They are not guaranteed allocated-heap or process-memory
+ceilings.
+
+The backend investigation also identified expensive repeated
+partial-consumption behavior in a synthetic compaction
+benchmark.
+
+That experiment does not establish a bottleneck in the
+successful consumer delivery workload.
+
+##### Research Disposition
+
+No production backend optimization is approved by this
+checkpoint.
+
+The existing record identity, rollback, and fail-stop
+contracts remain mandatory.
+
+The approved 32 KiB go-logx default uses existing native
+buffering capabilities without changing backend semantics.
+
+The go-filesink v0.3.0 dependency remains unchanged.
+
+Independent reproduction of the complete GLX-06.7 consumer
+workload remains a deferred research activity.
+
+The research checkpoint does not activate deferred backend
+issues, authorize a new backend release, or replace native
+platform and storage failure qualification.
+
+#### Performance and Resource Acceptance Assessment
+
+The following assessment records the GLX-06.7 qualification
+evidence without preempting final integrated acceptance.
+
+| Contract | Assessment |
+| --- | --- |
+| PERF-01 | No redundant delivery buffer identified in the integration implementation |
+| PERF-02 | Backend worker ownership and observed lifecycle counts qualified |
+| PERF-03 | No redundant backend write or close synchronization identified |
+| PERF-04 | Configuration-bound evidence established for payload and boundary count; final assessment pending |
+| PERF-05 | Repeated legacy comparison evidence established; historical metadata limitations documented |
+| PERF-06 | Direct and native buffered delivery comparisons established |
+| PERF-07 | Record integrity across rotation and graceful cleanup functionally qualified |
+| PERF-08 | Reproducible regressions investigated; final acceptance disposition pending |
+
+The integration preserves the accepted separation of logger
+and backend responsibilities.
+
+The logger does not introduce a second file delivery buffer,
+independent delivery scheduling, maintenance scheduling,
+or redundant backend synchronization.
+
+The direct record delivery regression is documented rather
+than hidden by buffered acknowledgment measurements.
+
+The approved default capacity addresses the observed
+consumer performance tradeoff through existing backend
+configuration.
+
+No safety verification mechanism has been weakened to
+improve benchmark results.
+
+PERF-04 remains subject to final confirmation of the
+configuration-bound resource contracts, including retained
+diagnostic references.
+
+The empirical heap measurements complement the backend
+resource contracts but do not establish universal memory
+ceilings.
+
+PERF-08 remains subject to explicit final acceptance of the
+remaining direct record delivery costs and documented
+measurement limitations.
+
+#### Local Canonical Quality Gate Qualification
+
+On 2026-12-16, the complete canonical local quality gate
+orchestration passed on the GLX-06 integration feature branch
+after implementation of the approved 32 KiB default capacity.
+
+The qualification used the repository's Nix-pinned development
+environment with Go 1.26.12, Nix 2.36.0, and Linux AMD64.
+
+The canonical command was:
+
+`nix develop --no-update-lock-file --command ./scripts/verify-all.sh`
+
+| Quality gate | Result | Duration |
+| --- | --- | ---: |
+| Infrastructure | Passed | 17 s |
+| Formatting | Passed | 1 s |
+| Code | Passed | 17 s |
+| Tests | Passed | 21 s |
+| Security | Passed | 16 s |
+| Documentation | Passed | 15 s |
+| Total | 6/6 passed | 87 s |
+
+The infrastructure gate included seven successful Python
+benchmark analysis tests, Nix validation, shell validation,
+and GitHub Actions workflow validation.
+
+Module integrity, build validation, native and Windows static
+analysis, and extended linting passed without reported issues.
+
+The root-module race-enabled regression passed three repetitions.
+Combined statement coverage across the configured root-module
+production packages was 97.4 percent.
+
+The external example and integration modules passed their
+applicable code, test, and vulnerability checks.
+
+Native Linux and Windows-targeted vulnerability analysis
+reported no vulnerabilities at the time of qualification.
+
+These results describe the analyzed source, dependency graph,
+target platforms, and vulnerability information available
+during the execution. They do not establish the absence of
+all possible security defects.
+
+Documentation validation passed Markdown linting, local link
+validation, the strict Zensical site build, Mermaid runtime
+and notice verification, and generated-site link validation.
+
+The expected dirty-tree warning occurred because qualification
+was performed before the local qualification commit.
+
+The previously completed opt-in resource and production timer
+qualifications remain separate evidence. They were not repeated
+during this routine canonical execution.
+
+This local qualification does not replace native Windows
+execution, required hosted checks, or final GLX-06 acceptance.
+
+A subsequent documentation-only validation passed after
+recording the canonical qualification results, including the
+commit-pinned GFS-M01 research reference.
+
+#### Remaining Acceptance Requirements
+
+The GLX-06.7 qualification evidence includes functional
+integration, completed-delivery performance, resource
+characterization, default policy contracts, production
+timers, and benchmark infrastructure qualification.
+
+The approved default capacity is implemented as 32 KiB.
+All other default policies remain unchanged.
+
+Remaining work includes:
+
+- Final review of the complete qualification record.
+- Final configuration-bound diagnostic retention assessment.
+- Explicit disposition of remaining performance regressions.
+- Native Linux and Windows qualification.
+- Required hosted checks.
+- Review of real-backend diagnostic failure limitations.
+- Final GLX-06 integrated acceptance.
+
+Independent reproduction of the complete consumer workload
+within the backend research environment remains deferred.
+
+It is not a prerequisite for preserving the current consumer
+qualification evidence or completing the local documentation
+checkpoint.
+
+GLX-06 remains open until its acceptance requirements have
+been satisfied or explicitly resolved through the established
+architectural approval process.
+
+This record does not establish release readiness or authorize
+publication.
+
+### GLX-06.8 - Native Platform Qualification
+
+#### Initial Hosted Qualification
+
+The initial hosted qualification ran against PR #4 with the
+following revision identities:
+
+| Reference | Revision |
+| --- | --- |
+| Feature head | `8a47352c2efcc61be65423058a45d3492b8b173b` |
+| Base | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Synthetic merge | `417c8105503bbeb92d6dd5cb6e88c8e2814ef995` |
+
+The initial [hosted workflow](https://github.com/DaniDeer/go-logx/actions/runs/49771885958)
+reported the following results:
+
+| Hosted qualification | Result |
+| --- | --- |
+| Canonical Quality Gate | Passed |
+| Native Linux ARM64 | Passed |
+| Native Windows AMD64 | Passed |
+| Minimum Go 1.26.2 compatibility | Passed |
+| Native Darwin ARM64 | Failed |
+| GitHub Pages deployment | Skipped as expected |
+
+The Darwin job passed dependency verification, native build,
+and static analysis but failed during race-enabled regression.
+
+File acquisition failed with the error
+`open /var: invalid argument`.
+
+The failure was reproduced across all three regression
+repetitions.
+
+#### Darwin Acquisition Root Cause
+
+The go-filesink v0.3.0 acquisition implementation rejects
+symbolic links in parent path components and at the active file.
+
+On Darwin, temporary test directories may be exposed through
+the symbolic directory alias /var.
+
+The consumer tests passed these unresolved temporary paths
+to the backend, which rejected them according to its
+existing acquisition contract.
+
+The go-filesink qualification record documents a previous
+Darwin fixture failure of the same kind and its correction
+using filepath.EvalSymlinks.
+
+The consumer adapter continues to pass application filenames
+to the backend without automatic symbolic link resolution.
+
+#### Test Fixture Portability Correction
+
+A shared internal test helper resolves symbolic components
+of test-owned temporary directories.
+
+Cleanup remains owned by the Go testing framework.
+
+Fourteen test fixture calls were migrated to the shared
+helper across nine test files.
+
+The portable file delivery benchmark resolves its temporary
+directory independently, outside the timed measurement.
+
+This preserves compatibility with revision-specific
+benchmark factories without introducing a dependency on
+the new helper in historical production revisions.
+
+Previously recorded benchmark hashes identify the historical
+workload fixture, not the subsequently corrected fixture.
+
+Public GoDoc and user documentation now describe the existing
+backend filename requirements and application directory
+ownership responsibilities.
+
+No executable production behavior, backend dependency,
+default policy, or acquisition security mechanism changed.
+
+#### Focused Acquisition Regression
+
+The public logger acquisition regression passed three
+race-enabled repetitions.
+
+| Qualification | Result |
+| --- | --- |
+| Existing file preservation | 3/3 passed |
+| Directory as active file rejection | 3/3 passed |
+| Regular file as parent rejection | 3/3 passed |
+| Symbolic parent with existing target | 3/3 passed |
+| Symbolic parent with missing target | 3/3 passed |
+
+The symbolic parent regression verifies nil initialization
+results, preservation of fs.ErrInvalid through errors.Is,
+and rejected path context through errors.As.
+
+It also verifies preservation of existing target contents
+and absence of unintended target creation.
+
+Windows may require additional privileges to create the
+symbolic link fixture. A permission-related fixture skip
+does not establish native symbolic link rejection evidence.
+
+The backend adapter acquisition, invalid configuration,
+and delivery tests passed three race-enabled repetitions,
+including direct, buffered, and managed delivery.
+
+A short managed 32 KiB benchmark smoke test passed all
+three payload scenarios with output validation.
+
+The smoke measurements do not replace the established
+GLX-06.7 performance baselines.
+
+#### Local Correction Qualification
+
+The corrected test fixtures, acquisition regression, and
+public path documentation passed all six canonical quality
+gates on 2026-12-16.
+
+The qualification used Go 1.26.12 and Nix 2.36.0 on Linux AMD64.
+
+| Quality gate | Result | Duration |
+| --- | --- | ---: |
+| Infrastructure | Passed | 19 s |
+| Formatting | Passed | 0 s |
+| Code | Passed | 17 s |
+| Tests | Passed | 20 s |
+| Security | Passed | 15 s |
+| Documentation | Passed | 10 s |
+| Total | 6/6 passed | 81 s |
+
+The complete race-enabled regression passed three repetitions.
+Native and Windows static analysis passed without reported
+lint findings.
+
+Native and Windows-targeted vulnerability analysis reported
+no vulnerabilities at the time of qualification.
+
+Combined statement coverage was 97.2 percent.
+
+The coverage scope now includes the internal test utility
+package through the existing internal package pattern.
+The aggregate percentage is therefore not directly comparable
+with the preceding production-package composition.
+
+No coverage configuration or acceptance threshold changed.
+
+The local qualification does not replace native Darwin
+execution or the remaining hosted checks.
+
+#### Hosted Correction Qualification
+
+The corrected integration passed the complete hosted
+qualification on 2026-12-16.
+
+| Reference | Revision |
+| --- | --- |
+| Feature head | `b05b73115e22e30349c85649012712993c8be185` |
+| Base | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Synthetic merge | `33d370d0c6aa66e66717b10f9c239969c89db976` |
+| Qualified tree | `9e512f48c2e33e119afe5095a6ecd15dc74cd1b6` |
+
+The [correction workflow](https://github.com/DaniDeer/go-logx/actions/runs/49775937445)
+completed successfully.
+
+| Hosted qualification | Result |
+| --- | --- |
+| Canonical Quality Gate | Passed |
+| Native Linux ARM64 | Passed |
+| Native Windows AMD64 | Passed |
+| Native Darwin ARM64 | Passed |
+| Minimum Go 1.26.2 compatibility | Passed |
+| GitHub Pages deployment | Skipped as expected |
+
+All five qualification jobs checked out the expected
+synthetic merge revision.
+
+The synthetic merge tree matches the feature head tree.
+
+The canonical hosted job passed all six quality gates
+in 88 seconds and reported 97.2 percent statement coverage.
+
+Coverage artifact verification and upload passed.
+Native and Windows-targeted vulnerability analysis
+reported no vulnerabilities.
+
+The corrected Darwin job passed dependency verification,
+native build, static analysis, three race-enabled regression
+repetitions, and external module verification.
+
+Both previously failing packages, internal/filesink and
+logx, passed native Darwin execution.
+
+The original Darwin acquisition failure is resolved.
+
+Native Windows regression passed. Non-verbose suite output
+does not independently establish whether the symbolic link
+fixture was executed or skipped for missing privileges.
+
+No executable logger production behavior, backend dependency,
+default policy, or acquisition security mechanism changed.
+
+GLX-06.8 native platform qualification is accepted for
+the identified revision.
+
+#### Remaining Platform Qualification
+
+Canonical local validation and hosted requalification passed.
+
+The original Darwin failure was resolved and the corrected
+integration passed native execution on all supported CI
+platforms.
+
+Final integrated acceptance and complete review remain pending.
+
+The pull request remains in draft status.
+
+A complete CodeRabbit review of the integration changes
+is required before final merge authorization. A review
+skipped because of draft status is not accepted evidence.
+
+### GLX-06.9 - Final Integrated Acceptance
+
+#### Acceptance Scope and Revision
+
+On 2026-12-16, the owner accepted the integrated GLX-06
+architecture, implementation, functional qualification,
+performance disposition, resource contracts, and documented
+failure qualification limitations.
+
+The accepted implementation is identified by the following
+revision identities:
+
+| Reference | Revision |
+| --- | --- |
+| Feature head | `b05b73115e22e30349c85649012712993c8be185` |
+| Qualified tree | `9e512f48c2e33e119afe5095a6ecd15dc74cd1b6` |
+| Synthetic merge | `33d370d0c6aa66e66717b10f9c239969c89db976` |
+
+The accepted implementation passed the complete
+[hosted qualification](https://github.com/DaniDeer/go-logx/actions/runs/49775937445)
+recorded in GLX-06.8.
+
+This assessment supersedes the pending technical acceptance
+items in the preceding historical qualification records.
+Those records remain revision-specific evidence.
+
+Final pull request review, verification of the final
+documentation revision, merge authorization, and release
+authorization remain separate requirements.
+
+#### Architecture Contract Acceptance
+
+| Contract | Final assessment |
+| --- | --- |
+| FS-D01 | Third-party file sink dependency isolated behind the internal adapter |
+| FS-D02 | Internal backend interface restricted to required integration operations |
+| FS-D03 | Backend acquisition injectable per factory invocation without mutable globals |
+| FS-D04 | Internal configuration independent of third-party configuration types |
+| FS-D05 | Acquired sink has one responsible resource owner |
+| FS-D06 | Backend owns file operation synchronization and resource release |
+| FS-D07 | Cleanup is idempotent and preserves its completed error result |
+| FS-D08 | Test-only fakes provide deterministic fault injection |
+| FS-D09 | Third-party backend types excluded from the public API |
+| FS-D10 | Delivery, maintenance, and synchronization policies are explicit |
+
+The integration preserves the accepted separation of
+consumer and backend responsibilities.
+
+The logger does not implement a second file delivery buffer,
+delivery scheduler, maintenance scheduler, or redundant
+backend write synchronization.
+
+Lifecycle coordination remains distinct from backend operation
+synchronization.
+
+#### Performance Contract Acceptance
+
+| Contract | Final assessment |
+| --- | --- |
+| PERF-01 | Accepted: no redundant consumer delivery buffer |
+| PERF-02 | Accepted: no additional consumer delivery or maintenance workers |
+| PERF-03 | Accepted: no redundant backend write or close synchronization |
+| PERF-04 | Accepted: configuration-bounded payload and metadata, and bounded retained diagnostic references |
+| PERF-05 | Accepted: repeated legacy comparison with documented provenance limitations |
+| PERF-06 | Accepted: direct and buffered completed-delivery comparisons |
+| PERF-07 | Accepted: functional record integrity across rotation and graceful cleanup |
+| PERF-08 | Accepted: reproducible performance costs investigated and explicitly resolved by the owner |
+
+The historical measurements and their limitations remain
+documented in GLX-06.7.
+
+Acceptance does not imply statistical equivalence across all
+workloads, bounded individual record latency, universal
+memory ceilings, or power-loss durability.
+
+#### Configuration-Bounded Resource Contracts
+
+The backend owns the pending payload buffer and write-unit
+boundary metadata.
+
+For a positive configured capacity B in bytes, the current
+backend implementation limits payload backing-array capacity
+to B bytes and boundary backing-array capacity to B entries.
+
+Empty writes do not introduce boundary entries. Oversized
+write units bypass the bounded pending buffer.
+
+On a 64-bit platform, the theoretical combined capacity
+of these two backing arrays is therefore at most 9B bytes.
+
+For the accepted 32 KiB default, this represents 32 KiB
+of payload capacity and up to 256 KiB of boundary metadata
+capacity in the extreme small-write-unit case.
+
+The resulting 288 KiB theoretical capacity is not a bound
+on total heap usage, RSS, transient allocations, allocator
+overhead, retained errors, or complete sink resources.
+
+The empirical resource measurements in GLX-06.7 complement
+these structural contracts.
+
+#### Bounded Diagnostic Retention
+
+The consumer and backend preserve four independent
+diagnostic histories:
+
+| Diagnostic domain | Owner | Retained error reference slots |
+| --- | --- | ---: |
+| Console delivery | go-logx | 2 |
+| File handler delivery | go-logx | 2 |
+| Buffered delivery | go-filesink | 2 |
+| Maintenance | go-filesink | 2 |
+
+Each history retains a saturating count and the first
+and latest observed error.
+
+Intermediate errors are represented by the count rather
+than an accumulating error list.
+
+The backend diagnostic histories are translated at the
+consumer boundary without maintaining duplicate histories.
+
+A public diagnostic snapshot contains eight error reference
+slots across its four histories. This is not a bound on
+all references retained by the complete logger.
+
+Arbitrary error objects can retain additional objects and
+error trees. Neither their transitive size nor snapshots
+retained independently by applications have a universal
+byte-level memory bound.
+
+The public cleanup callback uses sync.OnceValue to preserve
+one completed cleanup result.
+
+Cleanup collects diagnostic evidence after resource release,
+including failures observed during final buffered delivery.
+
+The final cleanup composition contains at most one direct
+resource cleanup branch and up to two direct branches for
+each diagnostic history.
+
+This bounds the direct cleanup composition to nine branches.
+It does not bound the transitive size of the underlying
+error trees or the formatted error messages.
+
+Existing deterministic regression tests establish:
+
+- Bounded retention across 1002 failed handler operations.
+- Preservation of first and latest failure evidence.
+- Exclusion of intermediate errors from cleanup evidence.
+- Persistent successful and failed cleanup results.
+- Exactly one backend close across repeated cleanup calls.
+- Visibility of final buffered delivery failures.
+- Preservation of error causes through standard Go error inspection.
+- Independence of live post-cleanup diagnostics from the
+  completed cleanup result.
+
+These tests passed the applicable canonical and native
+regression suites.
+
+PERF-04 is accepted for the structural resource and diagnostic
+retention contracts.
+
+#### Owner-Approved Performance Regression Disposition
+
+On 2026-12-16, the owner explicitly accepted the documented
+additional costs of direct record delivery in exchange for
+preserving the existing integrity and security guarantees.
+
+The investigation identified costs associated with file
+identity and state verification, record-oriented delivery,
+and verified recovery from partial writes.
+
+No safety verification mechanism is weakened to improve
+benchmark results.
+
+The approved 32 KiB default buffer capacity and the existing
+one-second delivery scheduling objective remain unchanged.
+
+All other default policies remain unchanged.
+
+Direct and buffered delivery retain their distinct
+acknowledgment and delivery semantics.
+
+The accepted performance disposition does not claim that
+the direct delivery regression has been eliminated.
+
+Future backend performance optimization is not a GLX-06
+release blocker.
+
+The independent GFS-M01 research checkpoint remains
+available at the
+[accepted research revision](https://github.com/DaniDeer/go-filesink/blob/d70fedad07730d825ca197f38b33e18ca8c1f2b8/M01-CHECKPOINT.md).
+
+Further backend research and implementation require separate
+consumer-driven authorization.
+
+PERF-08 is accepted.
+
+#### Owner-Approved Failure Qualification Limitations
+
+On 2026-12-16, the owner accepted the combined evidence
+from existing go-filesink qualification, consumer fault
+injection, and adapter verification.
+
+The integration preserves backend diagnostic histories
+without implementing an independent recovery mechanism.
+
+Deterministic consumer tests establish error propagation,
+domain isolation, final delivery failure visibility,
+and persistent cleanup results.
+
+Actual native storage failures during buffered delivery
+and maintenance were not comprehensively reproduced at
+the public go-logx consumer boundary.
+
+Standalone backend storage-failure evidence does not
+constitute complete consumer-level end-to-end fault evidence.
+
+This limitation remains explicitly accepted for GLX-06
+and must not be represented as comprehensive storage-failure
+qualification.
+
+#### Public API and Dependency Acceptance
+
+The accepted public factory returns a Result and an error.
+
+A successful result exposes the standard slog.Logger,
+the cleanup callback, read-only diagnostic access,
+and optional file controls.
+
+Initialization failure returns a nil result.
+
+The new factory and result model intentionally replace
+the transitional proof-of-concept factory signatures.
+
+This is an accepted breaking API change, not a fully
+backward-compatible update.
+
+The release documentation must describe the migration,
+including configuration, cleanup, diagnostics, file
+controls, default policies, and filename requirements.
+
+The production file sink dependency is go-filesink v0.3.0.
+
+The transitional Lumberjack dependency has been removed.
+The existing google/uuid dependency and minimum supported
+Go version 1.26.2 remain unchanged.
+
+The dependency graph passed the applicable integrity
+and vulnerability checks. Those checks do not establish
+the absence of all security defects.
+
+#### Final Default Policy Acceptance
+
+The accepted default policy is:
+
+| Policy | Default |
+| --- | --- |
+| Active file rotation threshold | 100 MiB |
+| Completed archive count | 5 |
+| Completed archive age | 30 days |
+| Completed archive total bytes | Unlimited |
+| Archive compression | Enabled |
+| Maintenance interval | 1 minute |
+| Buffer payload capacity | 32 KiB |
+| Buffer delivery delay | 1 second |
+
+Explicit policies remain independent and are not merged
+with default policy fields.
+
+The backend uses record-oriented delivery.
+
+No additional policy changes are authorized by this
+acceptance decision.
+
+#### Native Platform and Security Evidence
+
+GLX-06.8 established successful qualification on Linux AMD64,
+Linux ARM64, Windows AMD64, and Darwin ARM64.
+
+The minimum Go 1.26.2 compatibility job also passed.
+
+The qualified canonical hosted run reported 97.2 percent
+statement coverage and successful completion of all six
+quality gates.
+
+The Darwin temporary-path failure was corrected without
+weakening acquisition security or changing executable
+logger production behavior.
+
+The native Windows suite passed. Non-verbose output does
+not independently establish whether the symbolic link
+regression fixture was executed or skipped because of
+missing privileges.
+
+#### Remaining Publication Requirements
+
+The technical GLX-06.9 acceptance assessment is complete.
+
+The following publication requirements remain open:
+
+- Final documentation validation and publication of the
+  acceptance record to the integration branch.
+- Full CodeRabbit review of the integration changes.
+- Assessment and resolution of actionable review findings.
+- Verification of the final pull request revision and
+  applicable required checks.
+- Explicit owner merge authorization.
+- Merged-main qualification.
+- Separate release preparation and authorization.
+
+A CodeRabbit review skipped because of draft status
+does not satisfy the review requirement.
+
+This record does not authorize merge, tagging, release,
+or publication of a new library version.
+
+### GLX-06 - Pull Request Review Remediation
+
+#### Initial review identity and scope
+
+The initial complete CodeRabbit review was performed on
+2026-12-16 after pull request #4 transitioned from draft to
+ready for review.
+
+The review covered the full GLX-06 integration range:
+
+| Reference | Revision |
+| --- | --- |
+| Base | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Reviewed head | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| Qualified synthetic merge | `79156f3b89d2e23ac2a89eb2d29ff7a33678245c` |
+| Qualified tree | `3794a71c29d69bf0f40d4a8870ca0357a876072c` |
+
+Review evidence:
+
+- [Pull request #4](https://github.com/DaniDeer/go-logx/pull/4)
+- [Initial complete CodeRabbit review](https://github.com/DaniDeer/go-logx/pull/4#pullrequestreview-6369766632)
+- [Initial review walkthrough and risk assessment](https://github.com/DaniDeer/go-logx/pull/4#issuecomment-7766912797)
+- [Final pre-remediation hosted qualification](https://github.com/DaniDeer/go-logx/actions/runs/49778122723)
+
+CodeRabbit selected 59 files for processing. Two dependency
+checksum files were excluded by path filters, and four files
+had no reviewable changes.
+
+The review reported six minor inline findings and one minor
+outside-diff finding. No major or critical findings were
+reported.
+
+The reported merge risk was low for the assessed changes.
+The security architecture risk was also rated low, with
+explicitly partial coverage.
+
+These automated risk assessments supplement but do not
+replace the architecture, security, lifecycle, and owner
+acceptance requirements.
+
+The GitHub review state was COMMENTED, not an approval.
+
+The initial description warning was superseded by a passing
+description check after the pull request description was
+completed.
+
+#### Findings disposition
+
+All seven findings were independently checked against the
+reviewed source and accepted for controlled remediation.
+
+| ID | Finding | Correction |
+| --- | --- | --- |
+| CR-01 | Managed direct benchmark configuration | Clear delivery delay when buffer capacity is zero |
+| CR-02 | Active-file-only benchmark verification | Require a bounded, fixed, rotation-free workload |
+| CR-03 | Scheduling-sensitive timer assertion | Remove the assumption that the first read precedes timer delivery |
+| CR-04 | Incomplete benchmark configuration provenance | Record buffer and managed settings without factory overrides |
+| CR-05 | Stale qualification status | Align current documentation with completed technical qualification |
+| CR-06 | Incompatible unversioned installation command | Pin the qualified development revision explicitly |
+| CR-07 | Stale external integrations page | Document the implemented and qualified file backend adapter |
+
+Review remediation is restricted to benchmark infrastructure,
+test code, and documentation.
+
+No production Go implementation, public API, dependency
+version, or default file policy is changed.
+
+The accepted 32 KiB default buffer capacity and all other
+default policies remain unchanged.
+
+#### Benchmark remediation qualification
+
+The corrected benchmark factory supports direct delivery
+with managed maintenance enabled.
+
+A zero buffer capacity explicitly disables the delivery
+delay without disabling managed maintenance.
+
+The managed direct benchmark smoke test passed for all three
+payload sizes with 100 iterations per scenario.
+
+The shared file delivery benchmark now requires fixed
+iteration counts from 1 through 10000.
+
+This deliberately bounded workload preserves the
+rotation-free active-file verification contract across
+the historical Lumberjack and current go-filesink factories.
+
+The maximum supported workload passed for all three payload
+sizes with 10000 iterations per scenario using the managed
+32 KiB buffer configuration.
+
+All 30000 measured record deliveries passed the existing
+record count, message, payload, and cleanup verification.
+
+The following unsupported benchmark workloads were rejected
+with the intended workload validation error:
+
+- `-benchtime=30000x`.
+- `-benchtime=500ms`.
+
+The workload restriction does not replace the independently
+qualified rotation and archive integrity integration tests.
+
+The revised comparison script records the requested buffer
+capacities and managed settings independently of optional
+factory overrides.
+
+An end-to-end comparison without factory overrides passed
+using the following configuration:
+
+| Parameter | Value |
+| --- | --- |
+| Before revision | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| After revision | `b4d96cf3fc640a378e1b6ecc10218205cfc23e2c` |
+| Before buffer | 8192 |
+| After buffer | 32768 |
+| Before managed | 0 |
+| After managed | 1 |
+| Iterations | 100 |
+| Rounds | 2 |
+| CPU | 1 |
+| Successful measurements | 12 |
+
+All four configuration values were present in the generated
+environment metadata.
+
+The shared corrected benchmark workload fixture had SHA256:
+
+`84d5246fa05451c5f39cd5c4b2a0421b7b15ad5a9380cf83ff935cf36b3510d7`
+
+The local generated evidence directory was:
+
+`dist/benchmark/compare.OIYbBQ5i`
+
+A separate legacy compatibility comparison passed using the
+historical Lumberjack base, the qualified go-filesink head,
+and revision-specific factory fixtures.
+
+That comparison used 100 iterations, two rounds, and one CPU.
+All twelve measurements completed successfully, including
+the corrected managed direct factory configuration.
+
+Its local generated evidence directory was:
+
+`dist/benchmark/compare.7incsRAl`
+
+These comparisons used the corrected working-tree benchmark
+fixture and comparison infrastructure.
+
+Their recorded production revisions identify the isolated
+worktree bases, not committed versions of the remediation
+fixtures.
+
+The measurements are infrastructure smoke evidence only.
+They do not replace the accepted historical performance
+baselines or establish new performance conclusions.
+
+Generated benchmark artifacts remain local.
+
+#### Production timer remediation qualification
+
+The timer qualification test no longer assumes that its
+first observation occurs before the scheduled delivery.
+
+The configured delivery and maintenance policies, complete
+record verification, compression checks, diagnostic checks,
+and cleanup assertions remain unchanged.
+
+An initial focused execution used a global test timeout of
+90 seconds.
+
+With two simultaneous subtests, the four one-minute
+maintenance scenarios executed in two groups.
+
+All four scenarios observed timed delivery. The global
+timeout interrupted the second maintenance group before
+its first maintenance interval elapsed.
+
+This execution did not complete qualification.
+
+The timeout was corrected without changing the test's
+internal observation windows or production policies.
+
+The successful focused requalification used:
+
+```bash
+LOGX_QUALIFY_PRODUCTION_TIMERS=1 \
+    go test -mod=readonly \
+    -race \
+    -run '^TestFileManagedPolicyQualification$' \
+    -count=1 \
+    -parallel=2 \
+    -timeout=3m \
+    -v ./logx
+```
+
+All four scenarios passed.
+
+| Scenario | Observed delivery | Observed compression |
+| --- | --- | --- |
+| Default | 1.001878 s | 60.032072 s |
+| Buffer8KiB | 1.014997 s | 60.039896 s |
+| Buffer32KiB | 1.002151 s | 60.030228 s |
+| Buffer64KiB | 1.014697 s | 60.043699 s |
+
+Total package test duration was 121.133 seconds.
+
+No data races were reported.
+
+The default scenario continued to use the actual nil-policy
+factory path.
+
+These measurements establish successful observation within
+the qualification scope, not hard scheduling deadlines or
+real-time delivery guarantees.
+
+The earlier GLX-06.7 production timer qualification remains
+valid historical evidence.
+
+#### Documentation remediation
+
+The current README, getting-started guide, and architecture
+documentation now consistently describe completed technical
+integrated qualification while retaining the separate
+review, merge, and release authorization gates.
+
+Historical qualification records remain unchanged.
+
+The external integrations page identifies go-filesink v0.3.0
+as a production dependency of the root module and distinguishes
+the internal backend adapter from isolated external
+error-package integration modules.
+
+The development installation instructions explicitly pin:
+
+```bash
+go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
+```
+
+This revision remains the documented development installation
+reference until release preparation establishes an appropriate
+published version.
+
+#### External consumer qualification
+
+The documented development revision was installed in an
+isolated temporary Go module on 2026-12-16 using Go 1.26.12
+on Linux AMD64.
+
+The consumer disabled workspace resolution with
+`GOWORK=off` and used the local Go toolchain.
+
+No local module replacement was required.
+
+The resolved module identities were:
+
+| Module | Version |
+| --- | --- |
+| go-logx | `v0.0.0-20261216104245-b4d96cf3fc64` |
+| go-filesink | `v0.3.0` |
+
+The resolved go-logx module declared Go 1.26.2 as its
+minimum Go version.
+
+The module integrity values were:
+
+- Module sum: `h1:B1ESAWKtxBJxfPGdVHQAOvibglVnKZoC6rAPI63YsnA=`.
+- GoMod sum: `h1:rWrK39zK2QGQknhz8yv4ig7QGL12v+3HQMgHls0QsMc=`.
+
+Module resolution, dependency tidying, module verification,
+and external compilation with `-mod=readonly` passed.
+
+The independent consumer successfully initialized the
+public `New(Config) (*Result, error)` factory using the
+default file policy.
+
+It emitted a structured record through the standard logger,
+completed cleanup twice without error, and verified the
+complete JSON record persisted in the active file.
+
+This qualification establishes compatibility of the
+documented development installation and basic consumer
+execution. It does not replace the complete integration
+qualification.
+
+#### Canonical remediation qualification
+
+The complete local remediation scope passed canonical
+verification on 2026-12-16.
+
+The verification used the repository's Nix development
+environment with Go 1.26.12 on Linux AMD64 and Nix 2.36.0.
+
+The canonical command was:
+
+```bash
+nix develop --no-update-lock-file --command ./scripts/verify-all.sh
+```
+
+All six quality gates passed.
+
+| Quality gate | Result | Duration |
+| --- | --- | --- |
+| Infrastructure | Passed | 21 s |
+| Formatting | Passed | 1 s |
+| Code | Passed | 25 s |
+| Tests | Passed | 28 s |
+| Security | Passed | 14 s |
+| Documentation | Passed | 52 s |
+
+Total canonical verification duration was 141 seconds.
+
+The verification included:
+
+- Nix flake and GitHub Actions validation.
+- Bash syntax, ShellCheck, and shell formatting checks.
+- All seven Python benchmark tooling tests.
+- Go formatting, imports, dependency integrity, and build validation.
+- Native and Windows-targeted static analysis.
+- Extended linting with zero reported issues.
+- Race-enabled regression and external module verification.
+- Aggregate statement coverage of 97.2 percent.
+- Native and Windows-targeted vulnerability analysis.
+- Markdown linting of 20 files with zero errors.
+- Strict Zensical documentation build.
+- Local and generated-site link verification.
+- Bundled Mermaid runtime and notice verification.
+
+No vulnerabilities were reported by the configured Go
+vulnerability checks.
+
+The aggregate statement coverage remained unchanged from
+the preceding qualified integration revision.
+
+The canonical verification supplemented the previously
+completed focused benchmark, production timer, and
+external consumer remediation checks.
+
+The pre-commit verification covered the remediation
+working tree, not a subsequently published commit.
+
+The final revision still requires hosted qualification
+and CodeRabbit follow-up review.
+
+#### Review remediation acceptance status
+
+All seven initial CodeRabbit findings have been corrected
+and individually validated.
+
+The accepted architecture contracts, performance disposition,
+real-backend failure qualification limitations, and production
+default policies remain unchanged.
+
+The remaining review and publication requirements are:
+
+- Controlled local commit and publication of the correction.
+- Hosted qualification of the resulting final revision.
+- CodeRabbit follow-up review and findings disposition.
+- Repository rule and final revision verification.
+- Explicit owner merge authorization.
+
+Merged-main qualification and release preparation remain
+separate subsequent activities.
+
+Technical remediation acceptance does not constitute
+authorization to merge, tag, or publish a release.

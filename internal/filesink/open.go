@@ -6,12 +6,12 @@ import (
 	"reflect"
 )
 
-// Open acquires a backend and transfers its ownership to a
-// managed sink.
+// Open acquires a backend and transfers ownership to the caller.
 //
+// The backend owns operation synchronization and resource release.
 // On acquisition failure, the factory retains responsibility for
 // releasing any partially acquired resources.
-func Open(config Config, factory Factory) (*ManagedSink, error) {
+func Open(config Config, factory Factory) (Backend, error) {
 	if factory == nil {
 		return nil, fmt.Errorf("%w: nil backend factory", fs.ErrInvalid)
 	}
@@ -25,7 +25,7 @@ func Open(config Config, factory Factory) (*ManagedSink, error) {
 		return nil, fmt.Errorf("%w: nil acquired backend", fs.ErrInvalid)
 	}
 
-	return newManagedSink(backend), nil
+	return backend, nil
 }
 
 // isNilBackend rejects both nil interfaces and typed-nil backends

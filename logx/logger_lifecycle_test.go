@@ -2,6 +2,7 @@ package logx
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"testing"
@@ -13,8 +14,13 @@ import (
 func TestLoggerLifecycle_IdempotentCleanup(t *testing.T) {
 	backend := &fakeFileBackend{}
 
-	logger, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -23,10 +29,10 @@ func TestLoggerLifecycle_IdempotentCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("before cleanup")
+	result.Logger.Info("before cleanup")
 
 	for range 5 {
-		if err := cleanup(); err != nil {
+		if err := result.Cleanup(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,8 +55,13 @@ func TestLoggerLifecycle_PersistentCleanupFailure(t *testing.T) {
 		closeErr: fault,
 	}
 
-	_, cleanup, err := newLogger(
-		Config{File: "test.log"},
+	result, err := newLogger(
+		Config{
+			File: &FileConfig{
+				Filename: "test.log",
+			},
+		},
+		io.Discard,
 		func(filesink.Config) (filesink.Backend, error) {
 			return backend, nil
 		},
@@ -59,14 +70,14 @@ func TestLoggerLifecycle_PersistentCleanupFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first := cleanup()
+	first := result.Cleanup()
 
 	if !errors.Is(first, fault) {
 		t.Fatalf("first cleanup = %v; want %v", first, fault)
 	}
 
 	for range 4 {
-		err := cleanup()
+		err := result.Cleanup()
 
 		if !errors.Is(err, fault) || !errors.Is(err, first) {
 			t.Errorf("cleanup = %v; want stored failure %v",
@@ -96,8 +107,13 @@ func TestLoggerLifecycle_RejectWriteAfterCleanup(t *testing.T) {
 				closeErr: fault,
 			}
 
-			logger, cleanup, err := newLogger(
-				Config{File: "test.log"},
+			result, err := newLogger(
+				Config{
+					File: &FileConfig{
+						Filename: "test.log",
+					},
+				},
+				io.Discard,
 				func(filesink.Config) (filesink.Backend, error) {
 					return backend, nil
 				},
@@ -106,16 +122,16 @@ func TestLoggerLifecycle_RejectWriteAfterCleanup(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			derived := logger.With("component", "derived")
+			derived := result.Logger.With("component", "derived")
 
-			logger.Info("before cleanup")
+			result.Logger.Info("before cleanup")
 
-			if err := cleanup(); !errors.Is(err, fault) {
+			if err := result.Cleanup(); !errors.Is(err, fault) {
 				t.Fatalf("cleanup = %v; want %v", err, fault)
 			}
 
 			for _, instance := range []*slog.Logger{
-				logger,
+				result.Logger,
 				derived,
 			} {
 				record := slog.NewRecord(
@@ -137,8 +153,8 @@ func TestLoggerLifecycle_RejectWriteAfterCleanup(t *testing.T) {
 			}
 
 			// Logger methods do not return handler errors,
-			// but must not reopen or access the backend.
-			logger.Info("rejected logger write")
+			// but must not reopen the file sink or accept new records.
+			result.Logger.Info("rejected logger write")
 			derived.Info("rejected derived logger write")
 
 			_, writes, closes := backend.snapshot()
@@ -149,6 +165,22 @@ func TestLoggerLifecycle_RejectWriteAfterCleanup(t *testing.T) {
 
 			if closes != 1 {
 				t.Errorf("backend closes = %d; want 1", closes)
+			}
+
+			snapshot := result.Diagnostics.Snapshot()
+
+			if !snapshot.File.Enabled ||
+				snapshot.File.Delivery.Count != 4 ||
+				!errors.Is(snapshot.File.Delivery.First, fs.ErrClosed) ||
+				!errors.Is(snapshot.File.Delivery.Last, fs.ErrClosed) {
+				t.Errorf("unexpected post-cleanup diagnostics: %+v",
+					snapshot)
+			}
+
+			if err := result.Cleanup(); !errors.Is(err, fault) ||
+				errors.Is(err, fs.ErrClosed) {
+				t.Errorf("post-cleanup observations changed cleanup result: %v",
+					err)
 			}
 		})
 	}

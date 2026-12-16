@@ -17,6 +17,20 @@ pattern="${BENCH_PATTERN:-^BenchmarkError}"
 rounds="${BENCH_ROUNDS:-5}"
 duration="${BENCH_TIME:-500ms}"
 cpu="${BENCH_CPU:-1}"
+factory_target="${BENCH_FACTORY_TARGET:-}"
+factory_before="${BENCH_FACTORY_BEFORE:-}"
+factory_after="${BENCH_FACTORY_AFTER:-}"
+buffer_before="${BENCH_BUFFER_BEFORE:-0}"
+buffer_after="${BENCH_BUFFER_AFTER:-0}"
+managed_before="${BENCH_MANAGED_BEFORE:-0}"
+managed_after="${BENCH_MANAGED_AFTER:-0}"
+
+for managed in "$managed_before" "$managed_after"; do
+    if [[ "$managed" != 0 && "$managed" != 1 ]]; then
+        printf 'BENCH_MANAGED values must be 0 or 1\n'
+        exit 2
+    fi
+done
 
 if [[ ! "$rounds" =~ ^[1-9][0-9]*$ ]]; then
     printf 'BENCH_ROUNDS must be a positive integer\n'
@@ -31,6 +45,22 @@ fi
 if [ ! -f "$repo/$source" ]; then
     printf 'Missing benchmark source: %s\n' "$source"
     exit 1
+fi
+
+if [[ -n "$factory_target$factory_before$factory_after" ]]; then
+    if [[ -z "$factory_target" ||
+        -z "$factory_before" ||
+        -z "$factory_after" ]]; then
+        printf 'All three BENCH_FACTORY variables are required\n'
+        exit 2
+    fi
+
+    for fixture in "$factory_before" "$factory_after"; do
+        if [ ! -f "$repo/$fixture" ]; then
+            printf 'Missing factory fixture: %s\n' "$fixture"
+            exit 1
+        fi
+    done
 fi
 
 mkdir -p "$repo/dist/benchmark"
@@ -68,6 +98,11 @@ done
 cmp "$work_dir/before/$source" \
     "$work_dir/after/$source"
 
+if [ -n "$factory_target" ]; then
+    cp "$repo/$factory_before" "$work_dir/before/$factory_target"
+    cp "$repo/$factory_after" "$work_dir/after/$factory_target"
+fi
+
 printf '\n=== Record measurement environment ===\n'
 
 {
@@ -94,10 +129,28 @@ printf '\n=== Record measurement environment ===\n'
         cat /sys/fs/cgroup/memory.max
     fi
 
+    printf 'TMPDIR: %s\n' "${TMPDIR:-/tmp}"
+
     sha256sum "$repo/$source"
+
+    printf 'Before buffer: %s\n' "$buffer_before"
+    printf 'After buffer: %s\n' "$buffer_after"
+    printf 'Before managed: %s\n' "$managed_before"
+    printf 'After managed: %s\n' "$managed_after"
+
+    if [ -n "$factory_target" ]; then
+        printf 'Factory target: %s\n' "$factory_target"
+
+        sha256sum "$repo/$factory_before" "$repo/$factory_after"
+    fi
 } >"$run_dir/environment.txt"
 
 cp "$repo/$source" "$run_dir/benchmark-source.go.txt"
+
+if [ -n "$factory_target" ]; then
+    cp "$repo/$factory_before" "$run_dir/factory-before.go.txt"
+    cp "$repo/$factory_after" "$run_dir/factory-after.go.txt"
+fi
 
 printf '\n=== Compile benchmark binaries ===\n'
 
@@ -115,6 +168,13 @@ done
 run_benchmark() {
     local revision="$1"
     local round="$2"
+    local buffer="$buffer_before"
+    local managed="$managed_before"
+
+    if [ "$revision" = after ]; then
+        buffer="$buffer_after"
+        managed="$managed_after"
+    fi
 
     printf '\n=== %s: measurement round %s ===\n' \
         "$revision" "$round"
@@ -122,7 +182,9 @@ run_benchmark() {
     (
         cd "$work_dir/$revision"
 
-        GOMAXPROCS="$cpu" "$run_dir/$revision.test" \
+        BENCH_FILE_BUFFER="$buffer" \
+            BENCH_FILE_MANAGED="$managed" \
+            GOMAXPROCS="$cpu" "$run_dir/$revision.test" \
             -test.run='^$' \
             -test.bench="$pattern" \
             -test.benchmem \

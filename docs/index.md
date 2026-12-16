@@ -16,7 +16,14 @@ The repository [README](https://github.com/DaniDeer/go-logx#readme) is the quick
 
 ## Current file backend
 
-The current release uses the repository's transitional Lumberjack-backed file sink. The architecture and qualification records describe its current limitations and the separately planned backend integration. Do not infer future backend behavior from this site or from go-filesink documentation.
+The GLX-06 implementation integrates go-filesink v0.3.0 for eager
+file acquisition, record-oriented delivery, buffering, rotation,
+retention, compression and maintenance. Normal logging uses automatic
+file management; explicit controls are optional.
+
+These guides describe the development implementation, not a new
+published go-logx release. Integrated performance and native platform
+acceptance remain subject to the [quality record](quality.md).
 
 The site uses a version-pinned Mermaid runtime packaged with the Zensical UI.
 Its upstream license and third-party notices are published under

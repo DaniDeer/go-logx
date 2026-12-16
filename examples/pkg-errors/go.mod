@@ -7,6 +7,6 @@ require (
 	github.com/pkg/errors v0.9.1
 )
 
-require gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
+require github.com/DaniDeer/go-filesink v0.3.0 // indirect
 
 replace github.com/DaniDeer/go-logx => ../..

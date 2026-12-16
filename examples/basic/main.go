@@ -24,20 +24,22 @@ func execute() (status int) {
 	logFile := flag.String("file", "", "optional JSON log file")
 	flag.Parse()
 
-	logger, cleanup, err := logx.New(logx.Config{
-		Level:       slog.LevelDebug,
-		Console:     true,
-		ConsoleJSON: *jsonOutput,
-		File:        *logFile,
-		FileLevel:   slog.LevelInfo,
-	})
+	config := logx.Config{
+		Console: &logx.ConsoleConfig{Level: slog.LevelDebug, JSON: *jsonOutput},
+	}
+	if *logFile != "" {
+		config.File = &logx.FileConfig{Filename: *logFile, Level: slog.LevelInfo}
+	}
+	result, err := logx.New(config)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "initialize logger: %v\n", err)
 		return 1
 	}
 
+	logger := result.Logger
+
 	defer func() {
-		if err := cleanup(); err != nil {
+		if err := result.Cleanup(); err != nil {
 			fmt.Fprintf(os.Stderr, "clean up logger: %v\n", err)
 			status = 1
 		}
