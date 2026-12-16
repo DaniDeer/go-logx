@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -31,7 +32,7 @@ func TestFileRotationIntegration_RecordIntegrity(t *testing.T) {
 		{"buffered", 8192},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testutil.TempDir(t)
 			root, err := os.OpenRoot(dir)
 			if err != nil {
 				t.Fatal(err)

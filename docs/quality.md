@@ -2311,3 +2311,168 @@ architectural approval process.
 
 This record does not establish release readiness or authorize
 publication.
+
+### GLX-06.8 - Native Platform Qualification
+
+#### Initial Hosted Qualification
+
+The initial hosted qualification ran against PR #4 with the
+following revision identities:
+
+| Reference | Revision |
+| --- | --- |
+| Feature head | `8a47352c2efcc61be65423058a45d3492b8b173b` |
+| Base | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Synthetic merge | `417c8105503bbeb92d6dd5cb6e88c8e2814ef995` |
+
+The initial [hosted workflow](https://github.com/DaniDeer/go-logx/actions/runs/49771885958)
+reported the following results:
+
+| Hosted qualification | Result |
+| --- | --- |
+| Canonical Quality Gate | Passed |
+| Native Linux ARM64 | Passed |
+| Native Windows AMD64 | Passed |
+| Minimum Go 1.26.2 compatibility | Passed |
+| Native Darwin ARM64 | Failed |
+| GitHub Pages deployment | Skipped as expected |
+
+The Darwin job passed dependency verification, native build,
+and static analysis but failed during race-enabled regression.
+
+File acquisition failed with the error
+`open /var: invalid argument`.
+
+The failure was reproduced across all three regression
+repetitions.
+
+#### Darwin Acquisition Root Cause
+
+The go-filesink v0.3.0 acquisition implementation rejects
+symbolic links in parent path components and at the active file.
+
+On Darwin, temporary test directories may be exposed through
+the symbolic directory alias /var.
+
+The consumer tests passed these unresolved temporary paths
+to the backend, which rejected them according to its
+existing acquisition contract.
+
+The go-filesink qualification record documents a previous
+Darwin fixture failure of the same kind and its correction
+using filepath.EvalSymlinks.
+
+The consumer adapter continues to pass application filenames
+to the backend without automatic symbolic link resolution.
+
+#### Test Fixture Portability Correction
+
+A shared internal test helper resolves symbolic components
+of test-owned temporary directories.
+
+Cleanup remains owned by the Go testing framework.
+
+Fourteen test fixture calls were migrated to the shared
+helper across nine test files.
+
+The portable file delivery benchmark resolves its temporary
+directory independently, outside the timed measurement.
+
+This preserves compatibility with revision-specific
+benchmark factories without introducing a dependency on
+the new helper in historical production revisions.
+
+Previously recorded benchmark hashes identify the historical
+workload fixture, not the subsequently corrected fixture.
+
+Public GoDoc and user documentation now describe the existing
+backend filename requirements and application directory
+ownership responsibilities.
+
+No executable production behavior, backend dependency,
+default policy, or acquisition security mechanism changed.
+
+#### Focused Acquisition Regression
+
+The public logger acquisition regression passed three
+race-enabled repetitions.
+
+| Qualification | Result |
+| --- | --- |
+| Existing file preservation | 3/3 passed |
+| Directory as active file rejection | 3/3 passed |
+| Regular file as parent rejection | 3/3 passed |
+| Symbolic parent with existing target | 3/3 passed |
+| Symbolic parent with missing target | 3/3 passed |
+
+The symbolic parent regression verifies nil initialization
+results, preservation of fs.ErrInvalid through errors.Is,
+and rejected path context through errors.As.
+
+It also verifies preservation of existing target contents
+and absence of unintended target creation.
+
+Windows may require additional privileges to create the
+symbolic link fixture. A permission-related fixture skip
+does not establish native symbolic link rejection evidence.
+
+The backend adapter acquisition, invalid configuration,
+and delivery tests passed three race-enabled repetitions,
+including direct, buffered, and managed delivery.
+
+A short managed 32 KiB benchmark smoke test passed all
+three payload scenarios with output validation.
+
+The smoke measurements do not replace the established
+GLX-06.7 performance baselines.
+
+#### Local Correction Qualification
+
+The corrected test fixtures, acquisition regression, and
+public path documentation passed all six canonical quality
+gates on 2026-12-16.
+
+The qualification used Go 1.26.12 and Nix 2.36.0 on Linux AMD64.
+
+| Quality gate | Result | Duration |
+| --- | --- | ---: |
+| Infrastructure | Passed | 19 s |
+| Formatting | Passed | 0 s |
+| Code | Passed | 17 s |
+| Tests | Passed | 20 s |
+| Security | Passed | 15 s |
+| Documentation | Passed | 10 s |
+| Total | 6/6 passed | 81 s |
+
+The complete race-enabled regression passed three repetitions.
+Native and Windows static analysis passed without reported
+lint findings.
+
+Native and Windows-targeted vulnerability analysis reported
+no vulnerabilities at the time of qualification.
+
+Combined statement coverage was 97.2 percent.
+
+The coverage scope now includes the internal test utility
+package through the existing internal package pattern.
+The aggregate percentage is therefore not directly comparable
+with the preceding production-package composition.
+
+No coverage configuration or acceptance threshold changed.
+
+The local qualification does not replace native Darwin
+execution or the remaining hosted checks.
+
+#### Remaining Platform Qualification
+
+Canonical local validation passed.
+Hosted requalification on the corrected revision remains pending.
+
+Successful local Linux regression does not independently
+establish that the Darwin failure has been resolved.
+
+The pull request remains in draft status.
+
+A complete CodeRabbit review of the integration changes
+is required before final merge authorization. A review
+skipped because of draft status is not accepted evidence.

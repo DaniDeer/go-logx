@@ -94,6 +94,11 @@ File output is always JSON; its default level is INFO and source
 metadata is disabled unless requested. The filename is required and
 its parent directory must already exist.
 
+Relative filenames are resolved against the working directory at
+acquisition. Symbolic links in parent path components and at the active
+file are rejected. Use a resolved path within an application-controlled
+directory.
+
 `BuildInfo` fields: `Version`, `Commit`, `Date` — typically set via `-ldflags` at build time.
 
 Configuration values and the default attribute slice are captured

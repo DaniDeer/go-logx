@@ -15,7 +15,10 @@ func BenchmarkFileDelivery(b *testing.B) {
 		b.Run(fmt.Sprintf("Payload%d", size), func(b *testing.B) {
 			b.StopTimer()
 
-			dir := b.TempDir()
+			dir, err := filepath.EvalSymlinks(b.TempDir())
+			if err != nil {
+				b.Fatalf("resolve temporary directory: %v", err)
+			}
 			payload := strings.Repeat("x", size)
 
 			b.ReportAllocs()

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -238,7 +239,7 @@ func TestFileConcurrencyIntegration_ActiveLoggingDuringCleanup(t *testing.T) {
 		closers = 8
 	)
 
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)

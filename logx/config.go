@@ -34,7 +34,10 @@ type ConsoleConfig struct {
 }
 
 // FileConfig describes structured JSON file output.
-// Filename is required. A nil Policy selects DefaultFilePolicy.
+// Filename is required. Its parent directory must already exist.
+// Symbolic links in the parent path and at the active file are rejected.
+// Relative filenames are resolved against the working directory at
+// acquisition. A nil Policy selects DefaultFilePolicy.
 type FileConfig struct {
 	Filename  string
 	Level     slog.Level

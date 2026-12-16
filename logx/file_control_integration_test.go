@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
 func TestFileControlIntegration_Lifecycle(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	const filename = "application.log"
 	root, err := os.OpenRoot(dir)
 	if err != nil {

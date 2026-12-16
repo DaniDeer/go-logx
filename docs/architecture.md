@@ -665,6 +665,9 @@ The configuration contract is:
 - A zero ConsoleConfig enables text output to borrowed standard error at INFO level without source information.
 - File output uses structured JSON records exclusively.
 - File output requires a valid filename and successful eager backend acquisition.
+- Relative filenames are resolved against the working directory at acquisition.
+- The backend rejects symbolic links in parent path components and at the active file.
+- The logger does not automatically resolve symbolic links in application-supplied filenames.
 - A nil FilePolicy selects DefaultFilePolicy.
 - An explicit FilePolicy is used without implicit default merging.
 - An explicit zero FilePolicy selects direct record delivery without automatic rotation, retention, compression, or scheduled maintenance.

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -26,7 +27,7 @@ func maintenanceLogger(t *testing.T, policy logx.FilePolicy) (*logx.Result, *os.
 
 func maintenanceLoggerWithPolicy(t *testing.T, policy *logx.FilePolicy) (*logx.Result, *os.Root) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)

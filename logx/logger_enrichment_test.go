@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/DaniDeer/go-logx/internal/filesink"
+	"github.com/DaniDeer/go-logx/internal/testutil"
 )
 
 // factoryRecords creates a logger through New, emits multiple records,
@@ -17,7 +18,7 @@ import (
 func factoryRecords(t *testing.T, cfg Config) []map[string]any {
 	t.Helper()
 
-	filename := filepath.Join(t.TempDir(), "test.log")
+	filename := filepath.Join(testutil.TempDir(t), "test.log")
 
 	cfg.Console = nil
 	cfg.File = &FileConfig{

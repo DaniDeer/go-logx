@@ -46,8 +46,16 @@ File: &logx.FileConfig{
 ```
 
 The parent directory must already exist. Initialization acquires the
-file eagerly. With the default policy, buffering, size-based rotation,
-retention, compression and scheduled maintenance are automatic.
+file eagerly. Relative filenames are resolved against the working directory
+at acquisition.
+
+Symbolic links in parent path components and at the active file are
+rejected. For example, on macOS a path under the symbolic directory
+alias /var may need to be supplied through its resolved /private/var
+location. Use only application-controlled directories.
+
+With the default policy, buffering, size-based rotation, retention,
+compression and scheduled maintenance are automatic.
 
 Stop and join logging producers before cleanup when a final report of
 their attempted deliveries is required. Handle the cleanup error;

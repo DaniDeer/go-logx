@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -79,7 +80,7 @@ func TestFileResourceQualification_Workers(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testutil.TempDir(t)
 			resourceAssertBackendWorkers(t, 0)
 
 			for cycle := range 10 {
@@ -204,7 +205,7 @@ func qualifyResourceFootprint(
 ) {
 	t.Helper()
 
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	payload := strings.Repeat("x", 4096)
 
 	policy := logx.DefaultFilePolicy()

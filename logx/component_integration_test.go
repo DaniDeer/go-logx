@@ -13,6 +13,7 @@ import (
 
 	"github.com/DaniDeer/go-logx/attr"
 	"github.com/DaniDeer/go-logx/errx"
+	"github.com/DaniDeer/go-logx/internal/testutil"
 	"github.com/DaniDeer/go-logx/logx"
 )
 
@@ -81,7 +82,7 @@ func assertIntegrationStack(
 }
 
 func TestComponentIntegration_Factory(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "integration.jsonl")
+	path := filepath.Join(testutil.TempDir(t), "integration.jsonl")
 
 	result, err := logx.New(logx.Config{
 		File: &logx.FileConfig{

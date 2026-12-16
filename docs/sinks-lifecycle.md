@@ -25,9 +25,20 @@ disable the respective outputs. An empty `Config` is a valid no-op.
 
 The file backend is [go-filesink v0.3.0](https://github.com/DaniDeer/go-filesink/tree/v0.3.0).
 It acquires the file eagerly and preserves existing file content for
-append. The parent directory must already exist. The application must
-control directory mutation and be the only file writer across path
-aliases. On Windows the path must resolve through a drive-letter volume.
+append. The parent directory must already exist.
+
+Relative filenames are resolved against the working directory at
+acquisition. Symbolic links in parent path components and at the active
+file are rejected. The logger does not automatically resolve these
+links in application-supplied filenames.
+
+Use resolved paths in application-controlled directories. On macOS,
+system directory aliases such as /var may require the corresponding
+resolved path, such as /private/var.
+
+The application must control directory mutation and be the only file
+writer across path aliases. On Windows the path must resolve through
+a drive-letter volume.
 
 ## Automatic file management
 

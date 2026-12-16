@@ -5,10 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/DaniDeer/go-logx/internal/testutil"
 )
 
 func TestNewFileSink_EagerAcquisition(t *testing.T) {
-	filename := filepath.Join(t.TempDir(), "application.log")
+	filename := filepath.Join(testutil.TempDir(t), "application.log")
 
 	sink, err := NewFileSink(Config{
 		Filename: filename,
@@ -101,7 +103,7 @@ func TestNewFileSink_InvalidConfiguration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filename := filepath.Join(t.TempDir(), "application.log")
+			filename := filepath.Join(testutil.TempDir(t), "application.log")
 
 			config := Config{
 				Filename: filename,
@@ -149,7 +151,7 @@ func TestNewFileSink_Delivery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filename := filepath.Join(t.TempDir(), "application.log")
+			filename := filepath.Join(testutil.TempDir(t), "application.log")
 
 			sink, err := NewFileSink(Config{
 				Filename:            filename,
