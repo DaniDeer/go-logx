@@ -77,7 +77,7 @@ The dependency direction is:
 - Third-party file backend imports are confined to the backend adapter.
 - The GLX-06 implementation uses [go-filesink](https://github.com/DaniDeer/go-filesink) as its exclusive file sink backend.
 - File sink behavior and internal resource management remain exclusively owned by go-filesink.
-- The transitional Lumberjack adapter has been replaced. Technical integrated acceptance is complete; final review, merge, and release authorization remain separate gates.
+- The transitional Lumberjack adapter has been replaced. GLX-06 technical acceptance, review acceptance, merge, and merged-main qualification are complete. Release authorization remains a separate gate.
 
 Preserve the independence of errx and logx. Applications must be
 able to use structured errors without adopting the logger factory.
@@ -703,8 +703,9 @@ including the owner-approved 32 KiB buffer capacity.
 Changes to accepted defaults require an explicit architectural decision.
 
 The replacement backend and public API are implemented and have
-completed technical integrated qualification.
-Final review, merge, and release authorization remain separate gates.
+completed technical integrated qualification, review acceptance,
+and merged-main qualification.
+Release authorization remains a separate gate.
 
 ### Handler Composition
 
@@ -1397,11 +1398,14 @@ The GLX-06 target architecture, public configuration, delivery policy,
 maintenance policy, diagnostics, resource ownership, and backend migration
 contracts have been accepted.
 
-Implementation and technical integrated qualification are complete.
+Implementation, technical integrated qualification, final review,
+revision verification, and merge acceptance are complete for GLX-06.
 
-The final pull request review, final revision verification,
-merge authorization, and release authorization remain separate
-requirements.
+Merged-main qualification passed on 2026-12-16.
+
+Pull request review, final revision verification, merge authorization,
+and release authorization remain separate governance requirements.
+Release publication requires explicit owner authorization.
 
 The following architectural decisions remain open:
 

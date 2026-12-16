@@ -21,9 +21,12 @@ file acquisition, record-oriented delivery, buffering, rotation,
 retention, compression and maintenance. Normal logging uses automatic
 file management; explicit controls are optional.
 
-These guides describe the development implementation, not a new
-published go-logx release. Integrated performance and native platform
-acceptance remain subject to the [quality record](quality.md).
+GLX-06 is integrated into the main branch. Technical,
+review, and merged-main qualification are complete.
+
+Version v0.1.0 establishes the first versioned public API
+of go-logx. Qualification evidence
+and accepted limitations are recorded in [quality](quality.md).
 
 The site uses a version-pinned Mermaid runtime packaged with the Zensical UI.
 Its upstream license and third-party notices are published under

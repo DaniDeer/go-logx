@@ -6,14 +6,15 @@ The verified integration is `pkg/errors` v0.9.1. See the [example module](https:
 
 ## File sink backend
 
-The GLX-06 development implementation integrates `go-filesink v0.3.0`
+The accepted GLX-06 implementation integrates `go-filesink v0.3.0`
 as its exclusive file sink backend.
 
 Unlike the isolated external error-package integrations, go-filesink
 is a production dependency of the root Go module.
 
-The internal adapter has completed technical integrated qualification.
-Final review, merge, and release authorization remain separate gates.
+The internal adapter has completed technical integrated qualification,
+review acceptance, and merged-main qualification.
+Release authorization remains a separate gate.
 
 Applications use the public go-logx configuration, diagnostics,
 cleanup, and optional file control APIs.

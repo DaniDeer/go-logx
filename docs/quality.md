@@ -3219,3 +3219,105 @@ separate subsequent activities.
 
 Technical remediation acceptance does not constitute
 authorization to merge, tag, or publish a release.
+
+### GLX-06 - Merged-main acceptance
+
+#### Final review and owner authorization
+
+All eight actionable CodeRabbit findings were corrected
+and individually validated.
+
+All seven inline review threads were automatically resolved.
+The outside-diff finding was independently corrected and
+accepted.
+
+The final documentation-only correction was identified by
+CodeRabbit as addressed in commit `ff26800`.
+
+An additional automated incremental review was rate limited.
+The owner accepted the completed review coverage, the
+individually verified corrections, and the final hosted
+qualification as sufficient.
+
+The owner explicitly authorized a regular merge commit
+for pull request #4 on 2026-12-16.
+
+Release tagging and publication were not authorized by
+that merge decision.
+
+#### Controlled merge identity
+
+Pull request #4 was merged on 2026-12-16 at 12:42:51 UTC.
+
+| Reference | Revision |
+| --- | --- |
+| Merge commit | `5b5cff8d71000131511b12c4a17e9b3b27985d3a` |
+| First parent | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| Second parent | `ff26800fa755c053e09fe39cd21e53a054c6e676` |
+| Qualified tree | `6c1b3cf63160334821556a3de61fb5185bae7129` |
+
+The actual merge tree matched the previously qualified
+synthetic merge tree exactly.
+
+All eight integration commits were preserved through
+a regular merge commit.
+
+The local main branch was synchronized through a
+fast-forward operation.
+
+Local and remote main identities matched, and the
+working tree was clean.
+
+#### Merged-main hosted qualification
+
+The merged-main CI workflow was triggered by the push
+to main for the actual merge commit.
+
+| Qualification | Result |
+| --- | --- |
+| Canonical Quality Gate | Passed |
+| Native Linux ARM64 | Passed |
+| Native Windows AMD64 | Passed |
+| Native Darwin ARM64 | Passed |
+| Minimum Go 1.26.2 compatibility | Passed |
+| GitHub Pages deployment | Passed |
+
+All six canonical quality gates passed in 97 seconds.
+
+Aggregate statement coverage remained at 97.2 percent.
+
+The configured vulnerability checks reported no
+vulnerabilities at the time of qualification.
+
+The GitHub Pages documentation deployment completed
+successfully.
+
+Evidence:
+
+- [GLX-06 pull request](https://github.com/DaniDeer/go-logx/pull/4)
+- [Actual merge commit](https://github.com/DaniDeer/go-logx/commit/5b5cff8d71000131511b12c4a17e9b3b27985d3a)
+- [Final pull request qualification](https://github.com/DaniDeer/go-logx/actions/runs/49796544067)
+- [Merged-main qualification](https://github.com/DaniDeer/go-logx/actions/runs/49799276066)
+- [Published documentation](https://danideer.github.io/go-logx/)
+
+#### Final integrated acceptance
+
+GLX-06 technical acceptance, review acceptance, merge
+acceptance, and merged-main qualification are complete.
+
+The accepted architecture contracts, production
+implementation, public API, go-filesink v0.3.0 dependency,
+and default file policies form the integration baseline.
+
+The accepted buffer payload capacity remains 32 KiB.
+All other accepted default policies remain unchanged.
+
+Previously documented qualification limitations and
+performance dispositions remain in effect.
+
+Release preparation does not authorize additional
+functional implementation changes.
+
+Release qualification, explicit release authorization,
+version tagging, and publication remain separate
+subsequent activities.

@@ -4,16 +4,17 @@ A structured logging library for Go 1.26.2 and later built on the standard `log/
 
 ## Installation
 
-The API described here is the GLX-06 development implementation.
-Technical integrated qualification is complete.
-Final review, merge, and release authorization remain separate gates.
+GLX-06 is integrated into the main branch and has passed
+technical, review, and merged-main qualification.
 
-Until the new API is available in a published release, install the
-qualified development revision explicitly:
+Install v0.1.0 once the release tag is published:
 
 ```bash
-go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
+go get github.com/DaniDeer/go-logx@v0.1.0
 ```
+
+Version v0.1.0 establishes the first versioned public API
+of go-logx.
 
 ## Quick Start
 
