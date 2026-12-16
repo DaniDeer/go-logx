@@ -3038,7 +3038,7 @@ internal observation windows or production policies.
 
 The successful focused requalification used:
 
-\`\`\`bash
+```bash
 LOGX_QUALIFY_PRODUCTION_TIMERS=1 \
     go test -mod=readonly \
     -race \
@@ -3047,7 +3047,7 @@ LOGX_QUALIFY_PRODUCTION_TIMERS=1 \
     -parallel=2 \
     -timeout=3m \
     -v ./logx
-\`\`\`
+```
 
 All four scenarios passed.
 
@@ -3088,9 +3088,9 @@ error-package integration modules.
 
 The development installation instructions explicitly pin:
 
-\`\`\`bash
+```bash
 go get github.com/DaniDeer/go-logx@b4d96cf3fc640a378e1b6ecc10218205cfc23e2c
-\`\`\`
+```
 
 This revision remains the documented development installation
 reference until release preparation establishes an appropriate
@@ -3103,7 +3103,7 @@ isolated temporary Go module on 2026-12-16 using Go 1.26.12
 on Linux AMD64.
 
 The consumer disabled workspace resolution with
-\`GOWORK=off\` and used the local Go toolchain.
+`GOWORK=off` and used the local Go toolchain.
 
 No local module replacement was required.
 
@@ -3111,22 +3111,22 @@ The resolved module identities were:
 
 | Module | Version |
 | --- | --- |
-| go-logx | \`v0.0.0-20261216104245-b4d96cf3fc64\` |
-| go-filesink | \`v0.3.0\` |
+| go-logx | `v0.0.0-20261216104245-b4d96cf3fc64` |
+| go-filesink | `v0.3.0` |
 
 The resolved go-logx module declared Go 1.26.2 as its
 minimum Go version.
 
 The module integrity values were:
 
-- Module sum: \`h1:B1ESAWKtxBJxfPGdVHQAOvibglVnKZoC6rAPI63YsnA=\`.
-- GoMod sum: \`h1:rWrK39zK2QGQknhz8yv4ig7QGL12v+3HQMgHls0QsMc=\`.
+- Module sum: `h1:B1ESAWKtxBJxfPGdVHQAOvibglVnKZoC6rAPI63YsnA=`.
+- GoMod sum: `h1:rWrK39zK2QGQknhz8yv4ig7QGL12v+3HQMgHls0QsMc=`.
 
 Module resolution, dependency tidying, module verification,
-and external compilation with \`-mod=readonly\` passed.
+and external compilation with `-mod=readonly` passed.
 
 The independent consumer successfully initialized the
-public \`New(Config) (*Result, error)\` factory using the
+public `New(Config) (*Result, error)` factory using the
 default file policy.
 
 It emitted a structured record through the standard logger,
