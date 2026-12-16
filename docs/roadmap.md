@@ -17,9 +17,14 @@ are maintained in [architecture](architecture.md) and [quality](quality.md).
 
 GLX-06 integrates go-filesink v0.3.0 as the exclusive file sink backend.
 
-Implementation and technical integrated qualification are complete.
-Final pull request review, final revision verification, merge approval,
-and release approval remain pending.
+Implementation, technical integrated qualification, pull request
+review, final revision verification, and merge acceptance are complete.
+
+GLX-06 was integrated through pull request #4 on 2026-12-16.
+Merged-main qualification and documentation deployment passed.
+
+The first versioned release is v0.1.0. Release preparation
+and publication remain separately governed.
 
 | Milestone | Status |
 | --- | --- |
@@ -31,10 +36,15 @@ and release approval remain pending.
 | GLX-06.6 | Integrated implementation and dependency migration qualified |
 | GLX-06.7 | Functional, performance, and resource qualification accepted |
 | GLX-06.8 | Canonical and native platform qualification accepted |
-| GLX-06.9 | Technical integrated acceptance complete; final review pending |
+| GLX-06.9 | Integrated acceptance complete; merged-main qualification passed |
 
-The integration intentionally replaces the transitional factory API.
-Migration requirements must be documented before release.
+The accepted GLX-06 API establishes the public API baseline
+for the initial v0.1.0 release.
+
+No separate migration guide is required for this initial
+versioned release. The owner-approved decision superseding
+the earlier migration documentation requirement is recorded
+in [quality](quality.md).
 
 ## Subsequent architecture decisions
 
