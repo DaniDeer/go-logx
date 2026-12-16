@@ -3321,3 +3321,44 @@ functional implementation changes.
 Release qualification, explicit release authorization,
 version tagging, and publication remain separate
 subsequent activities.
+
+### v0.1.0 - Release documentation decision
+
+#### CR-R01 - Migration documentation requirement
+
+The release preparation review identified a remaining
+migration documentation requirement in the historical
+GLX-06 public API acceptance record.
+
+The repository owner explicitly approved removal of this
+requirement for the initial v0.1.0 release on 2026-12-16.
+
+The decision is based on the following facts:
+
+- No earlier versioned go-logx release exists.
+- No existing production consumers require migration
+  from the transitional development API.
+- The accepted breaking development API changes remain
+  documented in the historical architecture and
+  qualification records.
+
+The initial release documentation describes the supported
+public API and its operational contracts directly.
+
+A separate migration guide is not required for v0.1.0.
+
+This owner decision supersedes the migration documentation
+requirement recorded under Public API and Dependency
+Acceptance during GLX-06 integrated acceptance.
+
+The historical acceptance record remains unchanged.
+
+All other accepted architecture, implementation,
+qualification, and release governance requirements
+remain in effect.
+
+Evidence:
+
+- [Release preparation pull request](https://github.com/DaniDeer/go-logx/pull/5)
+- [CodeRabbit review](https://github.com/DaniDeer/go-logx/pull/5#pullrequestreview-6371994270)
+- [CR-R01 finding and owner decision](https://github.com/DaniDeer/go-logx/pull/5#discussion_r4946498886)

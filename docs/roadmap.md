@@ -41,6 +41,11 @@ and publication remain separately governed.
 The accepted GLX-06 API establishes the public API baseline
 for the initial v0.1.0 release.
 
+No separate migration guide is required for this initial
+versioned release. The owner-approved decision superseding
+the earlier migration documentation requirement is recorded
+in [quality](quality.md).
+
 ## Subsequent architecture decisions
 
 | Milestone | Scope |
