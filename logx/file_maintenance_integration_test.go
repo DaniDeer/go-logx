@@ -20,6 +20,12 @@ const maintenanceArchiveDir = "." + maintenanceFilename + ".filesink"
 
 func maintenanceLogger(t *testing.T, policy logx.FilePolicy) (*logx.Result, *os.Root) {
 	t.Helper()
+
+	return maintenanceLoggerWithPolicy(t, &policy)
+}
+
+func maintenanceLoggerWithPolicy(t *testing.T, policy *logx.FilePolicy) (*logx.Result, *os.Root) {
+	t.Helper()
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -30,7 +36,7 @@ func maintenanceLogger(t *testing.T, policy logx.FilePolicy) (*logx.Result, *os.
 			t.Error(err)
 		}
 	})
-	result, err := logx.New(logx.Config{File: &logx.FileConfig{Filename: filepath.Join(dir, maintenanceFilename), Policy: &policy}})
+	result, err := logx.New(logx.Config{File: &logx.FileConfig{Filename: filepath.Join(dir, maintenanceFilename), Policy: policy}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,7 @@ A nil `FileConfig.Policy` selects the following defaults:
 | Completed archive total bytes | Unlimited |
 | Archive compression | Enabled |
 | Maintenance interval | 1 minute |
-| Buffer payload capacity | 8 KiB |
+| Buffer payload capacity | 32 KiB |
 | Buffer delivery delay | 1 second |
 
 The delivery delay is a scheduling objective, not a deadline.

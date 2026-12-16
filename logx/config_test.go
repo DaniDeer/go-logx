@@ -8,6 +8,31 @@ import (
 	"github.com/DaniDeer/go-logx/internal/filesink"
 )
 
+func TestDefaultFilePolicy_Contract(t *testing.T) {
+	want := FilePolicy{
+		Rotation: RotationPolicy{
+			MaxBytes: 100 * 1024 * 1024,
+		},
+		Retention: RetentionPolicy{
+			MaxBackups:    5,
+			MaxAge:        30 * 24 * time.Hour,
+			MaxTotalBytes: 0,
+		},
+		Compression: true,
+		Maintenance: MaintenancePolicy{
+			Interval: time.Minute,
+		},
+		Buffer: BufferPolicy{
+			MaxBytes: 32 * 1024,
+			MaxDelay: time.Second,
+		},
+	}
+
+	if got := DefaultFilePolicy(); got != want {
+		t.Errorf("default policy = %+v; want %+v", got, want)
+	}
+}
+
 func TestDefaultFilePolicy_IndependentValues(t *testing.T) {
 	first := DefaultFilePolicy()
 	second := DefaultFilePolicy()
@@ -34,6 +59,18 @@ func TestLoggerBackend_ExplicitPolicyMapping(t *testing.T) {
 			policy: FilePolicy{},
 			want: filesink.Config{
 				Filename: "test.log",
+			},
+		},
+		{
+			name: "explicit 8 KiB buffer",
+			policy: FilePolicy{
+				Buffer: BufferPolicy{
+					MaxBytes: 8 * 1024,
+				},
+			},
+			want: filesink.Config{
+				Filename:       "test.log",
+				BufferMaxBytes: 8 * 1024,
 			},
 		},
 		{

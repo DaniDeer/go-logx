@@ -104,7 +104,7 @@ func DefaultFilePolicy() FilePolicy {
 			Interval: time.Minute,
 		},
 		Buffer: BufferPolicy{
-			MaxBytes: 8 * 1024,
+			MaxBytes: 32 * 1024,
 			MaxDelay: time.Second,
 		},
 	}

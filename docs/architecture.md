@@ -686,7 +686,7 @@ DefaultFilePolicy returns an independent policy value with the following default
 | Retention.MaxTotalBytes | 0 (disabled) |
 | Compression | Enabled |
 | Maintenance.Interval | 1 minute |
-| Buffer.MaxBytes | 8 KiB |
+| Buffer.MaxBytes | 32 KiB |
 | Buffer.MaxDelay | 1 second |
 
 File output always uses the go-filesink record write mode. The write mode is not publicly configurable.

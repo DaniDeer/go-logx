@@ -1,0 +1,16 @@
+package logx_test
+
+import (
+	"log/slog"
+
+	"github.com/DaniDeer/go-logx/logx"
+)
+
+func openDeliveryBenchmark(
+	filename string,
+) (*slog.Logger, logx.Cleanup, error) {
+	return logx.New(logx.Config{
+		File:      filename,
+		FileLevel: slog.LevelInfo,
+	})
+}

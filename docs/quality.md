@@ -1327,8 +1327,19 @@ from completed file delivery and include final delivery costs.
 Report benchmark revisions, environment, workload, throughput,
 ns/op, B/op, allocs/op, and relevant limitations.
 
-The accepted default buffer capacity of 8 KiB and delivery delay of
-one second remain subject to performance qualification.
+The initial default buffer capacity of 8 KiB and delivery delay of
+one second were subject to performance qualification.
+
+On 2026-12-16, GLX-06.7 architectural approval changed the default
+buffer payload capacity to 32 KiB (32,768 bytes), based on consumer
+performance and resource qualification.
+
+The delivery delay of one second and all other default policies
+remain unchanged. Explicit policies retain their existing semantics
+and are not merged with defaults.
+
+The approved capacity is a consumer-specific engineering tradeoff,
+not a universal performance recommendation or a process-memory bound.
 
 Changes to accepted defaults require explicit architectural approval.
 
@@ -1362,9 +1373,13 @@ documentation, and native platform acceptance requirements are met.
 The replacement file sink integration is implemented as of
 2026-12-15. Complete GLX-06 acceptance remains pending.
 
-This checkpoint records the implementation and local validation
-evidence established on the GLX-06 integration feature branch.
-Earlier qualification records remain historical evidence.
+This historical checkpoint records the implementation and local
+validation evidence established on the GLX-06 integration feature
+branch as of 2026-12-15.
+
+Its implementation status and remaining qualification items
+describe that checkpoint, not the current integration status.
+Subsequent qualification evidence is recorded below.
 
 #### Implementation Status
 
@@ -1456,8 +1471,11 @@ No additional file delivery infrastructure has been introduced.
 - Native platform qualification and required hosted checks.
 - Final GLX-06 acceptance review.
 
-The accepted default file policy remains unchanged and subject to
-performance qualification.
+At this checkpoint, the initial default file policy remained
+unchanged and subject to performance qualification.
+
+The subsequent GLX-06.7 qualification records the approved
+change to a 32 KiB default buffer capacity.
 
 This checkpoint does not establish release readiness or authorize
 publication.
@@ -1525,11 +1543,771 @@ for the final acceptance review.
 
 #### Responsibility and Scope
 
-The functional qualification adds five test files without changing
-production code, dependencies, or the accepted default file policy.
+The initial functional qualification added five test files
+without changing production code, dependencies, or the default
+file policy accepted at that time.
+
+Subsequent performance and resource qualification informed the
+approved default buffer capacity change documented below.
 
 Timed delivery and maintenance tests use bounded observation
 windows. They do not establish scheduling or latency guarantees.
 
-Performance, resource efficiency, canonical security validation,
-native platform qualification, and final acceptance remain pending.
+The following sections record subsequent qualification evidence.
+The current acceptance status is maintained in the final
+acceptance assessment and remaining acceptance requirements.
+
+#### File Delivery Performance Qualification
+
+Performance measurements compare the transitional Lumberjack
+integration with the go-filesink v0.3.0 integration through the
+public logger API.
+
+Production revisions:
+
+| Implementation | Revision |
+| --- | --- |
+| Transitional Lumberjack | `78ed6ec2cd70903882e862194bd5a8a0e5bb31e8` |
+| go-filesink integration | `826e24c8cec4c1e257e2d64696b27e0a8ff22eea` |
+
+The workload fixture was shared across revisions. Revision-specific
+factory fixtures accommodated the different public configuration APIs.
+
+The workload source SHA-256 was
+`600557b46fa83c7213fa251cb4a24b0d47c0982ca222a317ff46fdc77b466ae9`.
+
+The measurements used Go 1.26.12 on Linux AMD64, an Intel Xeon
+Platinum 8370C processor, and a development environment with two
+available logical CPUs.
+
+Each principal comparison used five alternating measurement rounds,
+10,000 records per scenario, and GOMAXPROCS values of one or two.
+Payload sizes were 128, 1,024, and 4,096 bytes.
+
+Payload sizes do not represent complete encoded JSON record sizes.
+
+The timed workload includes logger initialization, record production,
+and final cleanup. Output validation checks the expected record count,
+message, and payload outside the timed measurement.
+
+Completed delivery must not be interpreted as producer-only
+acknowledgment latency or guaranteed durable storage latency.
+The benchmark does not independently identify every record.
+
+##### Completed Delivery Time
+
+The following values are median ns/op. Each cell reports the
+Lumberjack baseline followed by the go-filesink candidate.
+
+| Buffer | CPU | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1 | 1657 / 16023 | 4709 / 16637 | 14586 / 26758 |
+| Direct | 2 | 1819 / 13846 | 4630 / 15935 | 15335 / 25989 |
+| 8 KiB | 1 | 1704 / 2017 | 5846 / 5888 | 15717 / 27112 |
+| 8 KiB | 2 | 1685 / 2018 | 4670 / 7090 | 13867 / 26008 |
+| 32 KiB | 1 | 1888 / 1637 | 4536 / 3633 | 16251 / 12510 |
+| 32 KiB | 2 | 1931 / 1646 | 4688 / 4425 | 13381 / 12870 |
+| 64 KiB | 1 | 1733 / 1538 | 4673 / 3428 | 15964 / 10535 |
+| 64 KiB | 2 | 1785 / 1516 | 4539 / 3701 | 17407 / 11350 |
+
+Each comparison has its own measured baseline. Values from different
+comparison runs must not be treated as paired samples.
+
+Relative changes in median execution time:
+
+| Buffer | CPU | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1 | +867.0% | +253.3% | +83.4% |
+| Direct | 2 | +661.2% | +244.2% | +69.5% |
+| 8 KiB | 1 | +18.4% | +0.7% | +72.5% |
+| 8 KiB | 2 | +19.8% | +51.8% | +87.6% |
+| 32 KiB | 1 | -13.3% | -19.9% | -23.0% |
+| 32 KiB | 2 | -14.8% | -5.6% | -3.8% |
+| 64 KiB | 1 | -11.3% | -26.6% | -34.0% |
+| 64 KiB | 2 | -15.1% | -18.5% | -34.8% |
+
+Direct record delivery exhibited reproducible additional cost
+across all six payload and CPU combinations. The observed execution
+time ranges did not overlap with their respective legacy baselines.
+
+The 32 and 64 KiB candidates achieved lower median execution times
+than their respective legacy baselines in all tested combinations.
+
+Several buffered comparison ranges overlapped. These results do
+not establish statistical significance or universal superiority.
+
+##### Completed Delivery Throughput
+
+Throughput is derived from median ns/op as 1,000,000,000 divided
+by the measured time per operation.
+
+Representative CPU=1 candidate throughput, rounded to the nearest
+thousand records per second:
+
+| Buffer | 128 B | 1 KiB | 4 KiB |
+| --- | ---: | ---: | ---: |
+| Direct | 62000 | 60000 | 37000 |
+| 8 KiB | 496000 | 170000 | 37000 |
+| 32 KiB | 611000 | 275000 | 80000 |
+| 64 KiB | 650000 | 292000 | 95000 |
+
+These are aggregate benchmark rates including final cleanup,
+not individual record latency measurements.
+
+##### Allocation Characterization
+
+Median allocation results for CPU=1:
+
+| Buffer | Payload | Legacy B/op | Candidate B/op | Legacy allocs/op | Candidate allocs/op |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direct | 128 B | 17 | 544 | 1 | 4 |
+| Direct | 1 KiB | 17 | 544 | 1 | 4 |
+| Direct | 4 KiB | 17 | 544 | 1 | 4 |
+| 8 KiB | 128 B | 17 | 33 | 1 | 1 |
+| 8 KiB | 1 KiB | 17 | 93 | 1 | 1 |
+| 8 KiB | 4 KiB | 17 | 545 | 1 | 4 |
+| 32 KiB | 128 B | 17 | 30 | 1 | 1 |
+| 32 KiB | 1 KiB | 17 | 41 | 1 | 1 |
+| 32 KiB | 4 KiB | 17 | 98 | 1 | 1 |
+| 64 KiB | 128 B | 17 | 38 | 1 | 1 |
+| 64 KiB | 1 KiB | 17 | 40 | 1 | 1 |
+| 64 KiB | 4 KiB | 17 | 65 | 1 | 1 |
+
+Allocation counts and cumulative allocated bytes do not represent
+retained heap or maximum process memory.
+
+The larger native buffers reduce per-record allocation costs
+for larger encoded records without introducing another buffer
+in go-logx.
+
+##### Measurement Provenance
+
+The principal comparison artifacts are:
+
+| Buffer | CPU=1 | CPU=2 |
+| --- | --- | --- |
+| Direct | `compare.lhY3i17J` | `compare.CgLAarCp` |
+| 8 KiB | `compare.2dFEAgix` | `compare.qk4mR1oM` |
+| 32 KiB | `compare.6adViXhF` | `compare.e8nRCE8Y` |
+| 64 KiB | `compare.Jq2xFtlo` | `compare.9QO2lOKu` |
+
+The generated artifacts reside under `dist/benchmark/`.
+They are local measurement artifacts, not tracked release assets.
+
+Historical environment files contain literal newline escape
+sequences in some metadata fields. The recorded revisions,
+buffer selections, workload hash, and measurement summaries
+remain identifiable.
+
+The historical comparison harness did not explicitly record
+the managed-policy environment parameter. Managed configuration
+comparisons are identified by their separately retained measurement
+protocols. Missing metadata is not reconstructed as verified fact.
+
+The corrected harness records buffer and managed parameters
+explicitly for revision-specific factory comparisons.
+
+#### Buffer Capacity Decision
+
+Additional same-revision comparisons evaluated managed file
+policies with different native record buffer capacities.
+
+The following median execution times are in ns/op.
+Each candidate is compared with its own 8 KiB reference.
+
+| Candidate | CPU | Payload | 8 KiB | Candidate | Change |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 32 KiB | 1 | 128 B | 1999 | 1721 | -13.9% |
+| 32 KiB | 1 | 1 KiB | 5910 | 3648 | -38.3% |
+| 32 KiB | 1 | 4 KiB | 26613 | 12543 | -52.9% |
+| 32 KiB | 2 | 128 B | 2327 | 1643 | -29.4% |
+| 32 KiB | 2 | 1 KiB | 6798 | 4837 | -28.8% |
+| 32 KiB | 2 | 4 KiB | 30366 | 13386 | -55.9% |
+| 64 KiB | 1 | 128 B | 2486 | 1531 | -38.4% |
+| 64 KiB | 1 | 1 KiB | 6267 | 3934 | -37.2% |
+| 64 KiB | 1 | 4 KiB | 29104 | 10802 | -62.9% |
+| 64 KiB | 2 | 128 B | 2295 | 1578 | -31.2% |
+| 64 KiB | 2 | 1 KiB | 6866 | 3863 | -43.7% |
+| 64 KiB | 2 | 4 KiB | 34437 | 13428 | -61.0% |
+
+The managed candidate measurements are retained in
+`dist/benchmark/managed-buffer-candidates.txt` and their
+associated comparison directories:
+
+| Comparison | CPU=1 | CPU=2 |
+| --- | --- | --- |
+| 8 vs. 32 KiB | `compare.zEKVa1KG` | `compare.s5A5qBFz` |
+| 8 vs. 64 KiB | `compare.8NJw08ZG` | `compare.gKPYjNdF` |
+
+A separate buffer sensitivity investigation included 16 KiB
+and demonstrated the workload-dependent benefit of increasing
+native buffer capacity.
+
+The performance advantage is particularly relevant when encoded
+JSON records exceed half of an 8 KiB buffer and therefore cannot
+be grouped two at a time within that capacity.
+
+On 2026-12-16, explicit architectural approval selected 32 KiB
+as the new go-logx default payload buffer capacity.
+
+The decision balances:
+
+- Completed-delivery performance.
+- Per-record allocation cost.
+- Configured per-sink payload capacity.
+- Retained heap observed under representative test workloads.
+- Existing backend ownership and safety contracts.
+
+The 32 KiB default increases configured payload capacity by
+24 KiB per file sink relative to the initial 8 KiB default.
+
+This is not a bound on the increase in total heap or process
+memory, because boundary metadata and other allocations are
+separate resource components.
+
+The 64 KiB candidate offers additional throughput benefits in
+some workloads but doubles configured payload capacity relative
+to the approved 32 KiB default.
+
+The 8 KiB and 64 KiB configurations remain available through
+explicit policies.
+
+The one-second delivery delay and all other default policies
+remain unchanged. No backend version, record safety mechanism,
+public configuration API, worker ownership, or synchronization
+contract changed.
+
+The decision is specific to the go-logx consumer and does not
+establish an optimal or universal go-filesink default.
+
+#### Approved Default Policy Qualification
+
+The production change is limited to the default buffer payload
+capacity in `DefaultFilePolicy`.
+
+The existing backend configuration mapping test initially rejected
+the changed production value against its independent 8 KiB
+expectation. The observed backend configuration confirmed that
+all other mapped default values remained unchanged.
+
+The independent expectation was then updated to 32 KiB and
+a complete public default policy contract test was added.
+
+| Qualification | Result |
+| --- | --- |
+| Complete default policy contract | Passed |
+| Independent default policy values | Passed |
+| Implicit default backend mapping | Passed |
+| Explicit zero-value policy | Passed |
+| Explicit 8 KiB policy | Passed |
+| Explicit custom policy | Passed |
+| Configuration ownership | Passed |
+| Independent backend instances | Passed |
+| Backend acquisition and failure handling | Passed |
+
+The focused contract and backend regression selection passed
+three race-enabled repetitions, comprising 30 top-level test
+executions and their associated subtests.
+
+Explicit policies are captured without merging default values.
+
+#### Managed Production Timer Qualification
+
+The opt-in production timer suite exercised the real go-filesink
+v0.3.0 backend through the public logger API.
+
+Four scenarios were qualified:
+
+- Implicit default policy selected through a nil policy.
+- Explicit managed 8 KiB buffer.
+- Explicit managed 32 KiB buffer.
+- Explicit managed 64 KiB buffer.
+
+The implicit default scenario does not override the buffer or
+any other policy field.
+
+All four scenarios passed three race-enabled repetitions,
+for a total of twelve successful scenario executions.
+
+| Qualification | Result |
+| --- | --- |
+| Timed buffered delivery without explicit flush | 12/12 passed |
+| Scheduled maintenance without explicit maintenance invocation | 12/12 passed |
+| Archive compression and decompressed integrity | 12/12 passed |
+| Active record integrity after cleanup | 12/12 passed |
+| Absence of observed diagnostic failures | 12/12 passed |
+| Repeated successful cleanup | 12/12 passed |
+
+Observed timer ranges:
+
+| Configuration | Delivery, ms | Scheduled compression, s |
+| --- | --- | --- |
+| Implicit default | 1016.5-1018.0 | 60.054-60.056 |
+| 8 KiB | 1012.1-1017.2 | 60.030-60.098 |
+| 32 KiB | 1015.0-1018.2 | 60.056-60.057 |
+| 64 KiB | 1012.3-1017.6 | 60.027-60.100 |
+
+The complete race-enabled execution took 361.425 seconds
+with two subtests executing concurrently.
+
+Delivery was observed using 20 ms polling intervals and
+maintenance using 100 ms polling intervals.
+
+The delivery observation window was the configured delay
+plus five seconds. The maintenance observation window was
+the configured interval plus fifteen seconds.
+
+These are observed completion times under the tested
+environment, not hard scheduling or delivery guarantees.
+
+The immediate empty-file assertion is also subject to
+process scheduling and does not establish a general
+minimum delivery latency.
+
+The complete public policy contract and independent backend
+configuration mapping tests establish the effective default
+configuration. The real-backend timer test qualifies the
+behavior of the implicit default selection.
+
+#### Worker and Lifecycle Resource Qualification
+
+The opt-in worker qualification observes backend delivery and
+maintenance worker stack signatures through the Go runtime
+goroutine profile.
+
+The qualification covers the following configurations:
+
+| Configuration | Expected backend workers |
+| --- | ---: |
+| No file sink | 0 |
+| Direct delivery | 0 |
+| Buffered delivery without timers | 0 |
+| Timed delivery only | 1 |
+| Scheduled maintenance only | 1 |
+| Managed delivery and maintenance | 2 |
+
+The initial process-wide goroutine-count approach was replaced
+with targeted backend worker observation because unrelated
+runtime goroutines made the global baseline unreliable.
+
+The corrected qualification passed both its isolated and
+combined resource qualification executions.
+
+| Execution | Repetitions | Lifecycle cycles |
+| --- | ---: | ---: |
+| Isolated worker qualification | 3 | 180 |
+| Combined resource qualification | 3 | 180 |
+| Total | 6 | 360 |
+
+All observed worker counts matched the expected configuration.
+
+No matching backend delivery or maintenance workers remained
+after the qualified cleanup operations.
+
+The observation depends on the worker stack signatures of the
+qualified go-filesink version. It is not a general proof of the
+absence of every possible goroutine leak.
+
+The integration does not introduce independent delivery or
+maintenance workers.
+
+#### Heap Footprint Characterization
+
+The opt-in footprint qualification evaluates independent managed
+logger instances with explicit native buffer capacities.
+
+The scenario matrix combines:
+
+- Buffer capacities of 8, 32, and 64 KiB.
+- Instance counts of 1, 8, and 32.
+- A workload of 128 records with 4,096-byte payloads per instance.
+
+The measurements characterize process-wide live heap allocation
+after garbage collection at baseline, idle, loaded, and closed
+observation points.
+
+Public logger results remain referenced during the closed
+observation to characterize resource release independently of
+collecting the complete public result.
+
+| Execution | Repetitions | Scenarios | Logger instances |
+| --- | ---: | ---: | ---: |
+| Isolated footprint qualification | 5 | 45 | 615 |
+| Combined resource qualification | 3 | 27 | 369 |
+| Total | 8 | 72 | 984 |
+
+All scenarios passed with race detection enabled.
+
+The largest scenarios exercised 32 independent managed logger
+instances and 64 matching backend workers.
+
+No matching backend workers remained after cleanup.
+
+Representative median heap differences from the isolated
+five-repetition qualification, with 32 logger instances:
+
+| Buffer per instance | Configured payload, KiB | Loaded heap delta, KiB | Closed heap delta, KiB |
+| --- | ---: | ---: | ---: |
+| 8 KiB | 256 | 263.1 | 52.5 |
+| 32 KiB | 1024 | 1117.0 | 57.8 |
+| 64 KiB | 2048 | 2145.7 | 59.6 |
+
+The combined three-repetition qualification independently
+produced the following median observations for 32 instances:
+
+| Buffer per instance | Loaded heap delta, KiB | Closed heap delta, KiB |
+| --- | ---: | ---: |
+| 8 KiB | 265.6 | 59.5 |
+| 32 KiB | 1116.1 | 60.3 |
+| 64 KiB | 2147.4 | 57.9 |
+
+The observations support the expected relationship between
+configured buffer capacity, instance count, and loaded heap.
+
+The substantially smaller closed heap differences support
+release of backend buffer resources during cleanup, even while
+the public logger results remain referenced.
+
+The measurements are process-wide heap differences, not
+isolated accounting of every allocation attributable to a sink.
+
+Runtime activity, garbage collection, allocator behavior, and
+measurement noise can influence the observed differences.
+
+Configured payload capacity, retained boundary metadata,
+transient allocations, live heap, and resident process memory
+are distinct quantities.
+
+These measurements do not establish peak heap, RSS, or a
+universal maximum per-sink memory requirement.
+
+The explicitly qualified 32 KiB configuration provides resource
+evidence for the subsequently approved default capacity.
+
+#### Benchmark Infrastructure Qualification
+
+The comparison tooling supports reproducible measurements
+across revisions with incompatible public logger factory APIs.
+
+The shared workload fixture is copied into both isolated
+Git worktrees. Revision-specific factory fixtures translate
+the workload into the appropriate public API.
+
+The tooling explicitly controls buffer and managed-policy
+environment parameters for each comparison revision.
+
+For revision-specific factory comparisons, measurement
+metadata includes the selected policies, source revisions,
+workload and factory hashes, and environment information.
+
+The infrastructure qualification included:
+
+| Qualification | Result |
+| --- | --- |
+| Canonical shell formatting | Passed |
+| Bash syntax validation | Passed |
+| ShellCheck | Passed |
+| Python benchmark analysis tests | 7/7 passed |
+| Infrastructure quality gate | Passed |
+| Direct benchmark factory smoke test | Passed |
+| Managed benchmark factory smoke test | Passed |
+| Isolated worktree comparison smoke test | Passed |
+| Alternating measurement order | Passed |
+| Environment metadata inspection | Passed |
+| Workload and factory hash recording | Passed |
+| Temporary worktree cleanup | Passed |
+| Original working tree preservation | Passed |
+
+The end-to-end comparison smoke test used the same production
+revision, 826e24c, for both isolated worktrees.
+
+It compared direct delivery with an explicit managed
+8 KiB policy using two alternating rounds, three payload
+sizes, and 100 records per scenario.
+
+All twelve measured benchmark samples passed their output
+validation.
+
+The corrected environment artifact records:
+
+| Parameter | Before | After |
+| --- | --- | --- |
+| Buffer capacity | 0 | 8192 |
+| Managed policy | 0 | 1 |
+| Production revision | 826e24c | 826e24c |
+
+The smoke-test artifact directory is
+`dist/benchmark/compare.Fbu8iDBy`.
+
+Both factory fixture hashes were
+`bd705a0dbdd3b13a687bb4ff2bbda3dc6b0d3e51d3719be91049d40805fcb55c`.
+
+The shared workload fixture hash was
+`600557b46fa83c7213fa251cb4a24b0d47c0982ca222a317ff46fdc77b466ae9`.
+
+All temporary worktrees were removed after the comparison.
+
+Short smoke measurements exhibited substantial timing
+variation. They qualify the measurement infrastructure
+and are not accepted performance baselines.
+
+The benchmark fixture does not establish individual record
+identity or replace the separate functional integrity suite.
+
+#### Consumer-Driven Backend Performance Investigation
+
+GFS-M01 investigated the additional direct record delivery
+cost observed during GLX-06.7.
+
+The investigation was conducted separately in go-filesink
+without changing production code or accepted safety contracts.
+
+The research checkpoint was independently reviewed,
+preserved in a documentation commit, and pushed to a dedicated
+research branch on 2026-12-16.
+
+| Research artifact | Reference |
+| --- | --- |
+| Backend research base | `4058ab68b10a6dd4b54844604649541f764a002a` |
+| Research checkpoint commit | `d70fedad07730d825ca197f38b33e18ca8c1f2b8` |
+| Research checkpoint tree | `2b4fb2d13039d255623e375cb8e4baf6c5707397` |
+| Research document | [M01-CHECKPOINT.md](https://github.com/DaniDeer/go-filesink/blob/d70fedad07730d825ca197f38b33e18ca8c1f2b8/M01-CHECKPOINT.md) |
+
+The verified document SHA-256 is
+`6ae0bf84d51c93ef1afe2c94e15fd6caaf5512f5419f7802e15679737b770532`.
+
+The original reviewed patch was independently reconstructed
+and compared byte-for-byte with the committed document.
+
+The checkpoint is preserved on the remote research branch.
+The remote commit and tree identities were independently confirmed.
+
+The research commit has not been merged into main, tagged,
+or incorporated into a backend release.
+
+##### Backend Performance Findings
+
+The backend investigation found no general direct-stream
+regression in its comparison with go-filesink v0.2.0.
+
+Direct record mode has additional safety-related costs that
+are not present in the same form in direct stream mode.
+
+The investigated record path verifies active handle identity,
+published path identity, file size, and ownership conditions
+required for safe record delivery and rollback.
+
+A backend allocation profile attributed the measured
+allocation volume as follows:
+
+| Allocation source | Share |
+| --- | ---: |
+| File.Stat | 40.91% |
+| Path Lstat | 39.20% |
+| Path conversion | 18.68% |
+| Other allocations | 1.21% |
+
+Native record buffering can amortize these verification
+costs when multiple records fit into a delivery batch.
+
+The backend measurements used a different processor,
+filesystem, and runtime resource environment from the
+GLX-06.7 consumer measurements.
+
+They explain relevant backend costs but do not independently
+reproduce the complete consumer workload.
+
+##### Configuration-Bounded Metadata
+
+The backend qualification establishes that pending payload
+and the number of record boundary entries are configuration
+bounded.
+
+For nonempty accepted units, the maximum logical number of
+boundary entries cannot exceed the configured byte capacity.
+
+The theoretical one-byte-unit case on a 64-bit platform
+illustrates the distinction between payload and metadata:
+
+| Buffer capacity | Boundary entry payload | Combined logical capacity |
+| --- | ---: | ---: |
+| 8 KiB | 64 KiB | 72 KiB |
+| 32 KiB | 256 KiB | 288 KiB |
+| 64 KiB | 512 KiB | 576 KiB |
+
+These figures describe logical payload and boundary entry
+storage. They exclude slice capacity overhead, allocator
+overhead, worker state, diagnostics, transient allocations,
+and other runtime resources.
+
+They are not guaranteed allocated-heap or process-memory
+ceilings.
+
+The backend investigation also identified expensive repeated
+partial-consumption behavior in a synthetic compaction
+benchmark.
+
+That experiment does not establish a bottleneck in the
+successful consumer delivery workload.
+
+##### Research Disposition
+
+No production backend optimization is approved by this
+checkpoint.
+
+The existing record identity, rollback, and fail-stop
+contracts remain mandatory.
+
+The approved 32 KiB go-logx default uses existing native
+buffering capabilities without changing backend semantics.
+
+The go-filesink v0.3.0 dependency remains unchanged.
+
+Independent reproduction of the complete GLX-06.7 consumer
+workload remains a deferred research activity.
+
+The research checkpoint does not activate deferred backend
+issues, authorize a new backend release, or replace native
+platform and storage failure qualification.
+
+#### Performance and Resource Acceptance Assessment
+
+The following assessment records the GLX-06.7 qualification
+evidence without preempting final integrated acceptance.
+
+| Contract | Assessment |
+| --- | --- |
+| PERF-01 | No redundant delivery buffer identified in the integration implementation |
+| PERF-02 | Backend worker ownership and observed lifecycle counts qualified |
+| PERF-03 | No redundant backend write or close synchronization identified |
+| PERF-04 | Configuration-bound evidence established for payload and boundary count; final assessment pending |
+| PERF-05 | Repeated legacy comparison evidence established; historical metadata limitations documented |
+| PERF-06 | Direct and native buffered delivery comparisons established |
+| PERF-07 | Record integrity across rotation and graceful cleanup functionally qualified |
+| PERF-08 | Reproducible regressions investigated; final acceptance disposition pending |
+
+The integration preserves the accepted separation of logger
+and backend responsibilities.
+
+The logger does not introduce a second file delivery buffer,
+independent delivery scheduling, maintenance scheduling,
+or redundant backend synchronization.
+
+The direct record delivery regression is documented rather
+than hidden by buffered acknowledgment measurements.
+
+The approved default capacity addresses the observed
+consumer performance tradeoff through existing backend
+configuration.
+
+No safety verification mechanism has been weakened to
+improve benchmark results.
+
+PERF-04 remains subject to final confirmation of the
+configuration-bound resource contracts, including retained
+diagnostic references.
+
+The empirical heap measurements complement the backend
+resource contracts but do not establish universal memory
+ceilings.
+
+PERF-08 remains subject to explicit final acceptance of the
+remaining direct record delivery costs and documented
+measurement limitations.
+
+#### Local Canonical Quality Gate Qualification
+
+On 2026-12-16, the complete canonical local quality gate
+orchestration passed on the GLX-06 integration feature branch
+after implementation of the approved 32 KiB default capacity.
+
+The qualification used the repository's Nix-pinned development
+environment with Go 1.26.12, Nix 2.36.0, and Linux AMD64.
+
+The canonical command was:
+
+`nix develop --no-update-lock-file --command ./scripts/verify-all.sh`
+
+| Quality gate | Result | Duration |
+| --- | --- | ---: |
+| Infrastructure | Passed | 17 s |
+| Formatting | Passed | 1 s |
+| Code | Passed | 17 s |
+| Tests | Passed | 21 s |
+| Security | Passed | 16 s |
+| Documentation | Passed | 15 s |
+| Total | 6/6 passed | 87 s |
+
+The infrastructure gate included seven successful Python
+benchmark analysis tests, Nix validation, shell validation,
+and GitHub Actions workflow validation.
+
+Module integrity, build validation, native and Windows static
+analysis, and extended linting passed without reported issues.
+
+The root-module race-enabled regression passed three repetitions.
+Combined statement coverage across the configured root-module
+production packages was 97.4 percent.
+
+The external example and integration modules passed their
+applicable code, test, and vulnerability checks.
+
+Native Linux and Windows-targeted vulnerability analysis
+reported no vulnerabilities at the time of qualification.
+
+These results describe the analyzed source, dependency graph,
+target platforms, and vulnerability information available
+during the execution. They do not establish the absence of
+all possible security defects.
+
+Documentation validation passed Markdown linting, local link
+validation, the strict Zensical site build, Mermaid runtime
+and notice verification, and generated-site link validation.
+
+The expected dirty-tree warning occurred because qualification
+was performed before the local qualification commit.
+
+The previously completed opt-in resource and production timer
+qualifications remain separate evidence. They were not repeated
+during this routine canonical execution.
+
+This local qualification does not replace native Windows
+execution, required hosted checks, or final GLX-06 acceptance.
+
+A subsequent documentation-only validation passed after
+recording the canonical qualification results, including the
+commit-pinned GFS-M01 research reference.
+
+#### Remaining Acceptance Requirements
+
+The GLX-06.7 qualification evidence includes functional
+integration, completed-delivery performance, resource
+characterization, default policy contracts, production
+timers, and benchmark infrastructure qualification.
+
+The approved default capacity is implemented as 32 KiB.
+All other default policies remain unchanged.
+
+Remaining work includes:
+
+- Final review of the complete qualification record.
+- Final configuration-bound diagnostic retention assessment.
+- Explicit disposition of remaining performance regressions.
+- Native Linux and Windows qualification.
+- Required hosted checks.
+- Review of real-backend diagnostic failure limitations.
+- Final GLX-06 integrated acceptance.
+
+Independent reproduction of the complete consumer workload
+within the backend research environment remains deferred.
+
+It is not a prerequisite for preserving the current consumer
+qualification evidence or completing the local documentation
+checkpoint.
+
+GLX-06 remains open until its acceptance requirements have
+been satisfied or explicitly resolved through the established
+architectural approval process.
+
+This record does not establish release readiness or authorize
+publication.

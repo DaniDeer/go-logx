@@ -118,7 +118,7 @@ A nil `FileConfig.Policy` selects `DefaultFilePolicy()`:
 | `Retention.MaxTotalBytes` | 0 (unlimited) |
 | `Compression` | true |
 | `Maintenance.Interval` | 1 minute |
-| `Buffer.MaxBytes` | 8 KiB |
+| `Buffer.MaxBytes` | 32 KiB |
 | `Buffer.MaxDelay` | 1 second |
 
 The backend attempts timed delivery after the oldest pending unit

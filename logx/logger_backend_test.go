@@ -101,7 +101,7 @@ func TestLoggerBackend_ConfigurationMapping(t *testing.T) {
 		MaxTotalBytes:       0,
 		Compress:            true,
 		MaintenanceInterval: time.Minute,
-		BufferMaxBytes:      8 * 1024,
+		BufferMaxBytes:      32 * 1024,
 		BufferMaxDelay:      time.Second,
 	}
 
